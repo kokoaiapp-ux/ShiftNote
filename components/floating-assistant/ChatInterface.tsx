@@ -20,6 +20,7 @@ type Props = {
   onNewConversation?: () => void;
   floating: boolean;
   workspace?: boolean;
+  onSendToEhr?: (text: string) => void;
 };
 
 const MAX_RECORDING_SECONDS = 150;
@@ -33,7 +34,7 @@ export function messageText(message?: UIMessage) {
     .join("");
 }
 
-export function ChatInterface({ messages, status, error, onSend, onClose, onNewConversation, floating, workspace = false }: Props) {
+export function ChatInterface({ messages, status, error, onSend, onClose, onNewConversation, floating, workspace = false, onSendToEhr }: Props) {
   const product = useProduct();
   const [input, setInput] = useState("");
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -297,11 +298,12 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
                 <div className="flex flex-wrap gap-1">
                   <ActionButton active={actionSuccess === "copy"} icon={Copy} label="Copy" successLabel="Copied" onClick={copyNote} />
                   <ActionButton active={actionSuccess === "save" || actionSuccess === "already-saved"} icon={Save} label="Save" successLabel={actionSuccess === "already-saved" ? "Already saved" : "Saved"} onClick={saveNote} />
-                  <ActionButton active={actionSuccess === "favorite"} icon={Star} label="Favorite" successLabel="Added to Favorites" onClick={addToFavorites} />
+                  {!onSendToEhr && <ActionButton active={actionSuccess === "favorite"} icon={Star} label="Favorite" successLabel="Added to Favorites" onClick={addToFavorites} />}
                   <ActionButton active={actionSuccess === "template"} icon={FilePlus2} label="Template" successLabel="Saved as Template" onClick={() => { setCustomName(product.template.name); setTemplateDialogOpen(true); }} />
                   <ActionButton active={actionSuccess === "edit"} icon={Pencil} label="Edit" successLabel="Changes Saved" onClick={() => { setInput(`Revise this ${product.template.name}: `); showSuccess("edit"); }} />
                   <ActionButton active={actionSuccess === "regenerate"} icon={RefreshCw} label="Regenerate" successLabel="Regenerating" onClick={() => { product.regenerate(); showSuccess("regenerate"); }} />
                   <ActionButton active={actionSuccess === "summarize"} icon={AlignLeft} label="Summarize" successLabel="Summarizing" onClick={() => { onSend("Rewrite the generated documentation as one concise continuous professional note with no paragraph breaks or unnecessary repetition. Preserve all important clinical information, chronology, professional terminology, and medical accuracy."); showSuccess("summarize"); }} />
+                  {onSendToEhr && <Button size="sm" onClick={() => onSendToEhr(latestText)}><Send className="size-3.5" />Send to EHR</Button>}
                 </div>
               </div>
             )}
@@ -350,7 +352,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
         {attachments.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{attachments.map((file, index) => <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-2.5 py-1.5 text-[10px] text-[var(--primary)]" key={`${file.name}-${index}`}><span className="truncate">{file.name}</span><button aria-label={`Remove ${file.name}`} onClick={() => setAttachments((files) => files.filter((_, itemIndex) => itemIndex !== index))} type="button"><X className="size-3" /></button></span>)}</div>}
         <form className={cn("flex flex-wrap items-end gap-1 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-2 focus-within:border-[var(--primary)]", workspace && "rounded-xl p-1.5")} onSubmit={submit}>
           <input accept=".pdf,.doc,.docx,.txt,image/*" className="hidden" multiple onChange={(event) => { const next = Array.from(event.target.files ?? []); setAttachments((current) => [...current, ...next]); event.target.value = ""; }} ref={fileInputRef} type="file" />
-          <button aria-label="Attach files" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-[0.6]" disabled={recordingPhase === "recording"} onClick={() => fileInputRef.current?.click()} type="button"><Paperclip className="size-[18px]" /></button>
+          {!onSendToEhr && <button aria-label="Attach files" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-[0.6]" disabled={recordingPhase === "recording"} onClick={() => fileInputRef.current?.click()} type="button"><Paperclip className="size-[18px]" /></button>}
           <button aria-label="Select template" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary)] disabled:opacity-[0.6]" disabled={recordingPhase === "recording"} onClick={() => setTemplatePickerOpen(true)} type="button"><Plus className="size-[18px]" /></button>
           <textarea aria-label="Message ShiftNote" autoComplete="off" className={cn("order-first max-h-32 min-h-10 w-full min-w-0 flex-none basis-full resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-sm leading-5 outline-none placeholder:text-[var(--muted-foreground)]", workspace && "max-h-24 min-h-8 py-1.5")} onChange={(event) => { setInput(event.target.value); event.currentTarget.style.height = "0px"; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, workspace ? 96 : 128)}px`; }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={recordingPhase === "recording" ? "Recording…" : recordingPhase === "transcribing" ? "Transcribing…" : "Describe the clinical facts…"} rows={1} value={input} />
           {recordingPhase === "idle" && (speech.isSupported ? <button aria-label="Start voice input" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] transition hover:bg-[var(--muted)]" onClick={startRecording} type="button"><Mic className="size-[18px]" /></button> : <span className="grid size-10 place-items-center text-[var(--muted-foreground)]" title="Voice input is not supported in this browser"><Mic className="size-[18px] opacity-60" /></span>)}

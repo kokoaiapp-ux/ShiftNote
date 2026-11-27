@@ -1,6 +1,6 @@
 "use client";
 
-import { AlignLeft, Check, Copy, CopyPlus, FilePlus2, Save, Sparkles, Star, Trash2, X } from "lucide-react";
+import { AlignLeft, Check, Copy, CopyPlus, FilePlus2, Save, Send, Sparkles, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useProduct, type SavedNote, type StoredAttachment } from "./ProductProvider";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { UpdateVoiceRecorder } from "./UpdateVoiceRecorder";
 import { GenerationIndicator } from "./GenerationIndicator";
 import { getMode, getTemplate } from "@/lib/product-data";
 
-export function HistoryWorkspace({ noteId, compact = false, onDeleted }: { noteId: string; compact?: boolean; onDeleted?: () => void }) {
+export function HistoryWorkspace({ noteId, compact = false, onDeleted, onSendToEhr }: { noteId: string; compact?: boolean; onDeleted?: () => void; onSendToEhr?: (text: string) => void }) {
   const product = useProduct();
   const updateHistoryNote = product.updateHistoryNote;
   const note = product.history.find((item) => item.id === noteId);
@@ -149,12 +149,13 @@ export function HistoryWorkspace({ noteId, compact = false, onDeleted }: { noteI
         <div className="mt-3 flex flex-wrap gap-1">
           <Button onClick={() => navigator.clipboard.writeText(draft)} size="sm" variant="ghost"><Copy className="size-3.5" />Copy</Button>
           <Button disabled={product.historyReadOnly} onClick={() => saveNow()} size="sm" variant="ghost"><Save className="size-3.5" />Save</Button>
-          <Button disabled={product.historyReadOnly} onClick={addFavorite} size="sm" variant="ghost"><Star className="size-3.5" />Favorite</Button>
-          <Button disabled={product.historyReadOnly} onClick={() => product.saveCustomTemplate({ modeId: note.modeId, name: note.title, description: "Created from saved documentation", content: draft })} size="sm" variant="ghost"><FilePlus2 className="size-3.5" />Template</Button>
+          {!onSendToEhr && <Button disabled={product.historyReadOnly} onClick={addFavorite} size="sm" variant="ghost"><Star className="size-3.5" />Favorite</Button>}
+          {!onSendToEhr && <Button disabled={product.historyReadOnly} onClick={() => product.saveCustomTemplate({ modeId: note.modeId, name: note.title, description: "Created from saved documentation", content: draft })} size="sm" variant="ghost"><FilePlus2 className="size-3.5" />Template</Button>}
           <Button disabled={product.historyReadOnly || isSummarizing} onClick={() => void summarize()} size="sm" variant="ghost"><AlignLeft className="size-3.5" />{isSummarizing ? "Summarizing…" : "Summarize"}</Button>
           <Button disabled={product.historyReadOnly} onClick={() => product.saveToHistory({ ...note, id: crypto.randomUUID(), title: `${note.title} copy`, preview: draft, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="sm" variant="ghost"><CopyPlus className="size-3.5" />Duplicate</Button>
-          <label className={product.historyReadOnly ? "hidden" : "inline-flex h-9 cursor-pointer items-center rounded-lg px-3 text-xs font-medium hover:bg-[var(--muted)]"}>Attach<input accept=".pdf,.doc,.docx,.txt,image/*" className="hidden" multiple onChange={(event) => { void addAttachments(event.target.files); event.target.value = ""; }} type="file" /></label>
+          {!onSendToEhr && <label className={product.historyReadOnly ? "hidden" : "inline-flex h-9 cursor-pointer items-center rounded-lg px-3 text-xs font-medium hover:bg-[var(--muted)]"}>Attach<input accept=".pdf,.doc,.docx,.txt,image/*" className="hidden" multiple onChange={(event) => { void addAttachments(event.target.files); event.target.value = ""; }} type="file" /></label>}
           <Button disabled={product.historyReadOnly} onClick={() => { product.deleteHistory(note.id); onDeleted?.(); }} size="sm" variant="ghost"><Trash2 className="size-3.5" />Delete</Button>
+          {onSendToEhr && <Button disabled={product.historyReadOnly} onClick={() => onSendToEhr(draft)} size="sm"><Send className="size-3.5" />Send to EHR</Button>}
         </div>
       </section>
 

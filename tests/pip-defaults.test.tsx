@@ -1,0 +1,27 @@
+import React, { type ContextType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ChatInterface } from '../components/floating-assistant/ChatInterface';
+import { ProductContext } from '../components/product/ProductProvider';
+import { getMode, getTemplate, CUSTOM_TEMPLATE_ID } from '../lib/product-data';
+import { VoiceRequestContext } from '../components/product/VoiceRequestProvider';
+
+test('shared Copilot retains Professional Favorite/attachment defaults; only explicit Enterprise option changes actions',()=>{
+  const noop=()=>{},unused=async()=>'';
+  const value:NonNullable<ContextType<typeof ProductContext>>={
+    mode:getMode('nurse'),template:getTemplate(CUSTOM_TEMPLATE_ID),history:[],favorites:[],customTemplates:[],recentTemplates:[],
+    theme:'light',setTheme:noop,setMode:noop,setTemplate:noop,compact:false,setCompact:noop,primaryColor:'#176b4c',setPrimaryColor:noop,historyReadOnly:false,
+    addFavorite:noop,deleteFavorite:noop,duplicateFavorite:noop,updateFavorite:noop,updateFavoriteWithAI:unused,
+    saveToHistory:noop,updateHistoryNote:noop,updateHistoryWithAI:unused,summarizeHistory:unused,saveCustomTemplate:noop,deleteHistory:noop,
+    messages:[],status:'ready',sendMessage:noop,regenerate:noop,clearChat:noop,
+  };
+  const render=(enterprise:boolean)=>renderToStaticMarkup(<ProductContext.Provider value={value}><VoiceRequestContext.Provider value={async()=>Response.json({text:'synthetic'})}><ChatInterface floating messages={[{id:'synthetic',role:'assistant',parts:[{type:'text',text:'Synthetic documentation.'}]}]} status="ready" onSend={()=>{}} {...(enterprise?{onSendToEhr:()=>{}}:{})} /></VoiceRequestContext.Provider></ProductContext.Provider>);
+  const professional=render(false),enterprise=render(true);
+  assert.match(professional,/>Favorite</);assert.match(professional,/aria-label="Attach files"/);assert.doesNotMatch(professional,/>Send to EHR</);
+  assert.doesNotMatch(enterprise,/>Favorite</);assert.doesNotMatch(enterprise,/aria-label="Attach files"/);assert.match(enterprise,/>Send to EHR</);
+  for(const label of ['Copy','Save','Template','Edit','Regenerate','Summarize']){assert.ok(professional.includes('>'+label+'<'));assert.ok(enterprise.includes('>'+label+'<'));}
+  assert.equal(professional.match(/<header[^>]*>/)?.[0],enterprise.match(/<header[^>]*>/)?.[0]);
+  assert.equal(professional.match(/<form[^>]*>/)?.[0],enterprise.match(/<form[^>]*>/)?.[0]);
+  assert.equal(professional.match(/<textarea[^>]*>/)?.[0],enterprise.match(/<textarea[^>]*>/)?.[0]);
+});

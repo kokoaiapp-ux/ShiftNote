@@ -81,3 +81,5 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth() { const value = useContext(AuthContext); if (!value) throw new Error("useAuth must be used inside AuthProvider"); return value; }
+// Allows the shared recorder to use an isolated Enterprise request adapter without mounting Professional auth.
+export function useOptionalAuth() { return useContext(AuthContext); }

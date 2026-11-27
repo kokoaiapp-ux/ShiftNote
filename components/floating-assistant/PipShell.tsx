@@ -20,10 +20,11 @@ const nav = [
   ["settings", "Settings", Settings],
 ] as const;
 
-export function PipShell({ children }: { children: React.ReactNode }) {
+export function PipShell({ children, enterprise }: { children: React.ReactNode; enterprise?: { themeSwitch: React.ReactNode; sendToEhr: (text: string) => void } }) {
   const product = useProduct();
   const [view, setView] = useState<View>("copilot");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const visibleNav = enterprise ? nav.filter(([id]) => id !== 'favorites' && id !== 'settings') : nav;
 
   function selectTemplate(id: string) {
     product.setTemplate(id);
@@ -32,11 +33,12 @@ export function PipShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
+    <div className={cn("relative flex overflow-hidden bg-[var(--background)] text-[var(--foreground)]", enterprise ? "h-full" : "h-screen")}>
       {drawerOpen && (
         <aside className="absolute inset-y-0 left-0 z-30 w-56 border-r border-[var(--border)] bg-[var(--sidebar)] p-3 shadow-2xl">
           <div className="flex items-center justify-between px-2 py-2"><span className="text-sm font-semibold">ShiftNote</span><button aria-label="Close navigation" className="grid size-8 place-items-center rounded-lg hover:bg-[var(--muted)]" onClick={() => setDrawerOpen(false)}><X className="size-4" /></button></div>
-          <nav className="mt-3 space-y-1">{nav.map(([id, label, Icon]) => <button className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--muted)]", view === id && "bg-[var(--primary-soft)] text-[var(--primary)]")} key={id} onClick={() => { setView(id); setDrawerOpen(false); }}><Icon className="size-4" />{label}</button>)}</nav>
+          <nav className="mt-3 space-y-1">{visibleNav.map(([id, label, Icon]) => <button className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--muted)]", view === id && "bg-[var(--primary-soft)] text-[var(--primary)]")} key={id} onClick={() => { setView(id); setDrawerOpen(false); }}><Icon className="size-4" />{label}</button>)}</nav>
+          {enterprise && <div className="absolute bottom-3 left-3 right-3">{enterprise.themeSwitch}</div>}
         </aside>
       )}
 
@@ -54,7 +56,7 @@ export function PipShell({ children }: { children: React.ReactNode }) {
           {getTemplatesForMode(product.mode.id).map((template) => <button className={cn("flex w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-left text-xs", product.template.id === template.id && "border-[var(--primary)] bg-[var(--primary-soft)]")} key={template.id} onClick={() => selectTemplate(template.id)}><ProductIcon className="size-4 text-[var(--primary)]" name={template.icon} /><span className="font-medium">{template.name}</span></button>)}
         </MiniList>}
         {view === "favorites" && <PipFavorites />}
-        {view === "history" && <PipHistory />}
+        {view === "history" && <PipHistory onSendToEhr={enterprise?.sendToEhr} />}
         {view === "settings" && <PipSettings />}
       </div>
     </div>
@@ -71,11 +73,11 @@ function PipFavorites() {
   return <MiniList title="Favorites">{product.favorites.length ? product.favorites.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.favoriteName || item.title}</p><p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Duplicate favorite" onClick={() => product.duplicateFavorite(item.id)} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete favorite" onClick={() => product.deleteFavorite(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No favorites yet." />}</MiniList>;
 }
 
-function PipHistory() {
+function PipHistory({ onSendToEhr }: { onSendToEhr?: (text: string) => void }) {
   const product = useProduct();
   const [openId, setOpenId] = useState<string | null>(null);
   const note = product.history.find((item) => item.id === openId);
-  if (note) return <MiniList title=""><button className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--primary)]" onClick={() => setOpenId(null)}><ArrowLeft className="size-3.5" /> History</button><HistoryWorkspace compact noteId={note.id} onDeleted={() => setOpenId(null)} /></MiniList>;
+  if (note) return <MiniList title=""><button className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--primary)]" onClick={() => setOpenId(null)}><ArrowLeft className="size-3.5" /> History</button><HistoryWorkspace compact noteId={note.id} onDeleted={() => setOpenId(null)} onSendToEhr={onSendToEhr} /></MiniList>;
   return <MiniList title="History">{product.history.length ? product.history.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.title}</p><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Copy history" onClick={() => navigator.clipboard.writeText(item.preview)} size="icon" variant="ghost"><Copy className="size-3.5" /></Button><Button aria-label="Duplicate history" onClick={() => product.saveToHistory({ ...item, id: crypto.randomUUID(), title: `${item.title} copy`, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete history" onClick={() => product.deleteHistory(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No saved history yet." />}</MiniList>;
 }
 

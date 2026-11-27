@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "@/components/auth/AuthProvider";
+import { useOptionalAuth } from "@/components/auth/AuthProvider";
+import { useVoiceRequest } from "@/components/product/VoiceRequestProvider";
 
 type Options = {
   onTranscript: (text: string) => void;
@@ -24,7 +25,8 @@ const SUPPORTED_MIME_TYPES = [
 ];
 
 export function useAudioTranscription({ onTranscript, onEnd }: Options) {
-  const auth = useAuth();
+  const auth = useOptionalAuth();
+  const voiceRequest = useVoiceRequest();
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const currentChunksRef = useRef<Blob[]>([]);
@@ -121,8 +123,8 @@ export function useAudioTranscription({ onTranscript, onEnd }: Options) {
         formData.append("audio", file);
       });
       console.info("OpenAI transcription upload started:", { files: segments.length, totalBytes: segments.reduce((sum, item) => sum + item.size, 0) });
-      const accessToken = await auth.accessToken();
-      const response = await fetch("/api/transcribe", {
+      const accessToken = voiceRequest ? null : await auth?.accessToken();
+      const response = voiceRequest ? await voiceRequest(formData, controller.signal) : await fetch("/api/transcribe", {
         method: "POST",
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
         body: formData,
@@ -158,7 +160,7 @@ export function useAudioTranscription({ onTranscript, onEnd }: Options) {
       if (abortRef.current === controller) abortRef.current = null;
       setIsTranscribing(false);
     }
-  }, [auth]);
+  }, [auth, voiceRequest]);
 
   const startListening = useCallback(async (append = false) => {
     if (!isSupported) {

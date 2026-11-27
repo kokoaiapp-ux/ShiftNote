@@ -1,0 +1,18 @@
+.container { position: fixed; inset: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.workspace, .transition {
+  --background: #f6f8f7; --foreground: #18231f; --card: #ffffff; --sidebar: #fbfcfb;
+  --muted: #eef2f0; --muted-foreground: #586b63; --border: #dde5e1; --primary: #176b4c;
+  --primary-readable: var(--primary); --primary-soft: color-mix(in srgb, var(--primary) 13%, var(--card));
+  color: var(--foreground); background: var(--background); color-scheme: light;
+}
+.workspace { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.workspace[data-theme='dark'] {
+  --background: #101513; --foreground: #edf3f0; --card: #161d1a; --sidebar: #121815;
+  --muted: #202925; --muted-foreground: #95a69f; --border: #29342f;
+  --primary-soft: color-mix(in srgb, var(--primary) 24%, var(--card));
+  --primary-readable: color-mix(in srgb, var(--primary) 35%, white); color-scheme: dark;
+}
+.transition { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; text-align: center; }
+@media (prefers-color-scheme: dark) {
+  .transition { --background: #101513; --foreground: #edf3f0; --card: #161d1a; --muted-foreground: #95a69f; color-scheme: dark; }
+}

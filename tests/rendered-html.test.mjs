@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile as readSource } from "node:fs/promises";
 import test from "node:test";
+
+// Follow the route's extracted implementation as well as its unchanged auth wrapper.
+async function readFile(path, encoding) {
+  const source = await readSource(path, encoding);
+  const helpers = { '/app/api/chat/route.ts': 'generateDocumentation', '/app/api/chat/update/route.ts': 'updateDocumentation', '/app/api/transcribe/route.ts': 'transcribeDocumentation' };
+  const match = Object.entries(helpers).find(([suffix]) => String(path).endsWith(suffix));
+  return match ? source + '\n' + await readSource(new URL(`../lib/server/documentation/${match[1]}.ts`, import.meta.url), encoding) : source;
+}
 
 async function render(pathname = "/copilot") {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -169,7 +177,7 @@ test("MediaRecorder audio is uploaded to OpenAI and inserts the returned transcr
   assert.match(recorder, /debugRecordingUrl/);
   assert.match(recorder, /formData\.append\("audio"/);
   assert.match(recorder, /fetch\("\/api\/transcribe"/);
-  assert.match(recorder, /const accessToken = await auth\.accessToken\(\)/);
+  assert.match(recorder, /const accessToken = voiceRequest \? null : await auth\?\.accessToken\(\)/);
   assert.match(recorder, /Authorization: `Bearer \$\{accessToken\}`/);
   assert.match(recorder, /onTranscriptRef\.current\(transcript\)/);
   assert.match(recorder, /completedSegmentsRef\.current\.push\(segment\)/);
