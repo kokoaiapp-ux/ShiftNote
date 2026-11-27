@@ -6,6 +6,7 @@ import { ChatInterface } from '../components/floating-assistant/ChatInterface';
 import { ProductContext } from '../components/product/ProductProvider';
 import { getMode, getTemplate, CUSTOM_TEMPLATE_ID } from '../lib/product-data';
 import { VoiceRequestContext } from '../components/product/VoiceRequestProvider';
+import { FIRST_CONVERSATION_WELCOME } from '../lib/conversation-welcome';
 
 test('shared Copilot retains Professional Favorite/attachment defaults; only explicit Enterprise option changes actions',()=>{
   const noop=()=>{},unused=async()=>'';
@@ -24,4 +25,10 @@ test('shared Copilot retains Professional Favorite/attachment defaults; only exp
   assert.equal(professional.match(/<header[^>]*>/)?.[0],enterprise.match(/<header[^>]*>/)?.[0]);
   assert.equal(professional.match(/<form[^>]*>/)?.[0],enterprise.match(/<form[^>]*>/)?.[0]);
   assert.equal(professional.match(/<textarea[^>]*>/)?.[0],enterprise.match(/<textarea[^>]*>/)?.[0]);
+  for(const enterprise of [false,true])for(const floating of [false,true]){
+    const greeting=renderToStaticMarkup(<ProductContext.Provider value={{...value,welcomeMessage:FIRST_CONVERSATION_WELCOME}}><VoiceRequestContext.Provider value={async()=>Response.json({})}><ChatInterface floating={floating} messages={[]} status="ready" onSend={()=>{}} {...(enterprise?{onSendToEhr:()=>{}}:{})}/></VoiceRequestContext.Provider></ProductContext.Provider>);
+    assert.equal((greeting.match(/data-conversation-welcome/g)||[]).length,1);
+    assert.match(greeting,/your AI Clinical Documentation Copilot/);
+    assert.doesNotMatch(greeting,/Start your Custom Documentation|Documentation actions|>Send to EHR</);
+  }
 });

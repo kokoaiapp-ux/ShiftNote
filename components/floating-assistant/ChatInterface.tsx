@@ -20,7 +20,7 @@ type Props = {
   onNewConversation?: () => void;
   floating: boolean;
   workspace?: boolean;
-  onSendToEhr?: (text: string) => void;
+  onSendToEhr?: (text: string, noteId?:string) => void;
 };
 
 const MAX_RECORDING_SECONDS = 150;
@@ -147,6 +147,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
   }
 
   function saveNote() {
+    if(product.saveCurrentDocumentation){product.saveCurrentDocumentation(latestText);showSuccess('save');return;}
     const alreadySaved = savedResponsesRef.current.has(latestText) || product.history.some((note) =>
       note.preview === latestText && note.modeId === product.mode.id && note.templateId === product.template.id
     );
@@ -236,7 +237,6 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
 
   function selectTemplate(templateId: string) {
     product.setTemplate(templateId);
-    product.clearChat(false);
     setTemplatePickerOpen(false);
   }
 
@@ -266,16 +266,8 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" ref={scrollRef}>
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col justify-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--primary-soft)] text-2xl text-[var(--primary)]">✦</span>
-            <h3 className="mt-4 text-center text-lg font-semibold tracking-tight">{product.template.id === CUSTOM_TEMPLATE_ID ? "Start your Custom Documentation" : `Start your ${product.template.name}`}</h3>
-            <p className="mx-auto mt-2 max-w-[290px] text-center text-xs leading-5 text-[var(--muted-foreground)]">
-              {product.template.id === CUSTOM_TEMPLATE_ID ? "Describe the patient's condition or tap the microphone to speak. ShiftNote will generate your documentation." : "Type or dictate the clinical information you want documented."}
-            </p>
-          </div>
-        ) : (
           <div className="space-y-4">
+            {product.welcomeMessage&&<div className="flex justify-start" data-conversation-welcome><div className="max-w-[94%] whitespace-pre-wrap rounded-2xl rounded-bl-md border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm leading-6">{product.welcomeMessage}</div></div>}
             {messages.map((message) => {
               const text = messageText(message);
               if (!text) return null;
@@ -303,12 +295,11 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
                   <ActionButton active={actionSuccess === "edit"} icon={Pencil} label="Edit" successLabel="Changes Saved" onClick={() => { setInput(`Revise this ${product.template.name}: `); showSuccess("edit"); }} />
                   <ActionButton active={actionSuccess === "regenerate"} icon={RefreshCw} label="Regenerate" successLabel="Regenerating" onClick={() => { product.regenerate(); showSuccess("regenerate"); }} />
                   <ActionButton active={actionSuccess === "summarize"} icon={AlignLeft} label="Summarize" successLabel="Summarizing" onClick={() => { onSend("Rewrite the generated documentation as one concise continuous professional note with no paragraph breaks or unnecessary repetition. Preserve all important clinical information, chronology, professional terminology, and medical accuracy."); showSuccess("summarize"); }} />
-                  {onSendToEhr && <Button size="sm" onClick={() => onSendToEhr(latestText)}><Send className="size-3.5" />Send to EHR</Button>}
+                  {onSendToEhr && <Button size="sm" onClick={() => onSendToEhr(latestText,product.documentationId)}><Send className="size-3.5" />Send to EHR</Button>}
                 </div>
               </div>
             )}
           </div>
-        )}
       </div>
 
       <div className={cn("shrink-0 border-t border-[var(--border)] bg-[var(--card)] p-4", workspace && "p-3 lg:pb-12")}>

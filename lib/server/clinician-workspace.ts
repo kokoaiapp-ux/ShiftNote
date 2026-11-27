@@ -6,6 +6,7 @@ import { encryptionKey, hash, seal, unseal } from './smart/crypto';
 import { emptyClinicianWorkspace, parseClinicianWorkspace } from '@/lib/enterprise/clinician-workspace';
 import { EnterpriseError } from '@/lib/enterprise/validation';
 import type { SmartDatabase } from '@/types/smart';
+import { reconcileEnterpriseReceipt } from '@/lib/enterprise/documentation';
 
 export async function requireClinician(request:Request) {
   const session=await getSmartSession(request);
@@ -31,6 +32,8 @@ export async function saveClinicianWorkspace(request:Request,workspace:unknown,r
   const clean=parseClinicianWorkspace(workspace);
   const {db,data,key,context,payload,scope}=await workspaceRecord(request);
   if(typeof revision!=='string'||revision!==data.updated_at)throw new EnterpriseError('Workspace changed in another window. Reload before saving.',409);
+  const previous=payload.workspace===undefined?emptyClinicianWorkspace():parseClinicianWorkspace(payload.workspace);
+  clean.history=clean.history.map(note=>reconcileEnterpriseReceipt(note,previous.history.find(old=>old.id===note.id)));
   const encrypted=seal({...payload,workspace:clean},key,context);
   const updated=await db.from('smart_sessions').update({encrypted_payload:encrypted}).eq('id',data.id).eq('organization_id',scope.organizationId).eq('updated_at',revision).is('revoked_at',null).gt('expires_at',new Date().toISOString()).select('updated_at').maybeSingle();
   if(updated.error)throw new EnterpriseError('Unable to save workspace.',503);

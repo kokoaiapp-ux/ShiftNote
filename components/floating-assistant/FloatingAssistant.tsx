@@ -37,7 +37,7 @@ export function FloatingAssistant() {
       floating={Boolean(pip.portalRoot)}
       messages={chat.messages}
       onClose={pip.close}
-      onNewConversation={() => chat.clearChat()}
+      onNewConversation={() => chat.clearChat(false)}
       onSend={chat.sendMessage}
       status={chat.status}
     />

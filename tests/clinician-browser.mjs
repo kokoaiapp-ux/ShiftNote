@@ -17,6 +17,7 @@ const server=createServer(async(req,res)=>{
   }catch{res.writeHead(500);res.end('Test server error');}
 });
 const production=process.argv.includes('--production');
+const liveAi=production&&!process.argv.includes('--fixtures');
 if(!production)await new Promise(resolve=>server.listen(0,'localhost',resolve));
 const origin=production?'https://www.shiftnote.care':'http://localhost:'+server.address().port;
 let browser;
@@ -29,7 +30,8 @@ try {
     const url=new URL(route.request().url());if(url.origin!==origin){requests.push('external');return route.abort();}
     if(url.pathname.startsWith('/api/enterprise/clinician-demo/')){
       demoCalls.push(url.pathname);
-      if(production)return route.continue();
+      if(liveAi)return route.continue();
+      if(url.pathname.endsWith('/chat'))assert.doesNotMatch(route.request().postData()||'',/Hello! I'm ShiftNote|Let's create your|Let's prepare your/,'Welcome must not be sent to AI');
       const operation=url.pathname.split('/').at(-1);
       if(operation==='session')return route.fulfill({json:{expiresAt:new Date(Date.now()+3600000).toISOString()}});
       if(operation==='transcribe')return route.fulfill({json:{text:'Fictional patient reports right knee pain.'}});
@@ -39,14 +41,18 @@ try {
     if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();
   });
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  let confirmations=0;page.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');confirmations++;await dialog.accept();});
   page.on('response',response=>{if(response.url().includes('/api/enterprise/clinician-demo/'))console.log('Demo API:',new URL(response.url()).pathname.split('/').at(-1),response.status());});
   await page.goto(origin+'/enterprise');
+  const started=Date.now();
   await page.getByRole('link',{name:'View Clinician Workspace Demo',exact:true}).click();
   await expect(page.getByRole('heading',{name:'ShiftNote Clinician Workspace',exact:true})).toBeVisible();
-  const started=Date.now();
   await expect(page.getByText('Opening your workspace…',{exact:true})).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Message ShiftNote'})).toBeVisible();
-  assert.ok(Date.now()-started>=850,'Transition must remain visible for about one second');
+  assert.ok(Date.now()-started>=3000,'Workspace must wait at least three seconds');
+  const welcome=page.locator('[data-conversation-welcome]');
+  await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Hello! I'm ShiftNote, your AI Clinical Documentation Copilot.");
+  await expect(page.getByText('Documentation actions',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Attach files')).toHaveCount(0);
   await page.getByLabel('Open navigation').click();
   const nav=page.locator('nav');assert.deepEqual(await nav.getByRole('button').allTextContents(),['AI Copilot','Modes','Templates','History']);
@@ -59,21 +65,30 @@ try {
   await page.getByRole('button',{name:'Nurse',exact:true}).click();
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'Templates',exact:true}).click();
   await page.getByRole('button',{name:'Pain Assessment',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Start your Pain Assessment'})).toBeVisible();
+  await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's create your pain assessment.");
   await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional patient: right knee pain 6/10 at 14:00. Repositioned. Pain 3/10 at 14:30. Document only these facts.');
   await page.getByLabel('Send message',{exact:true}).click();
   await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible({timeout:60000});
   const actions=page.getByText('Documentation actions',{exact:true}).locator('..');
   assert.deepEqual(await actions.getByRole('button').allTextContents(),['Copy','Save','Template','Edit','Regenerate','Summarize','Send to EHR']);
-  await actions.getByRole('button',{name:'Save',exact:true}).click();await expect(actions.getByRole('button',{name:'Already saved',exact:true})).toBeVisible();
+  for(let i=0;i<3;i++)await actions.getByRole('button',{name:/^Save(d)?$/}).click();
+  await expect(actions.getByRole('button',{name:'Saved',exact:true})).toBeVisible();
   await actions.getByRole('button',{name:'Send to EHR',exact:true}).click();await expect(page.getByText('EHR connection required to send documentation.',{exact:true})).toBeVisible();await page.getByLabel('Dismiss EHR message').click();
+  await actions.getByRole('button',{name:/^Save(d)?$/}).click();assert.equal(confirmations,1);
   const regenerateResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'),{timeout:60000});
   await actions.getByRole('button',{name:'Regenerate',exact:true}).click();await (await regenerateResponse).finished();
   await expect(actions.getByRole('button',{name:'Regenerate',exact:true})).toBeEnabled({timeout:60000});
   const summaryResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'));
   await actions.getByRole('button',{name:'Summarize',exact:true}).click();const summary=await summaryResponse;assert.equal(summary.status(),200);await summary.finished();
   await expect(page.getByRole('button',{name:'Summarize',exact:true})).toBeEnabled({timeout:60000});
+  const responseText=await page.locator('[data-conversation-welcome]').locator('..').textContent();
+  await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'Templates',exact:true}).click();
+  await page.getByRole('button',{name:'Admission Report',exact:true}).click();
+  await expect(welcome).toContainText("Let's create your pain assessment.");
+  assert.equal(await welcome.locator('..').textContent(),responseText,'Selecting another template must not reset an active conversation');
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(1);
+  await expect(page.locator('[data-conversation-welcome]')).toHaveCount(0);
   await page.getByRole('button',{name:'Open / Edit',exact:true}).first().click();
   const historyActions=page.getByRole('button',{name:'Delete',exact:true}).locator('..');
   assert.deepEqual(await historyActions.getByRole('button').allTextContents(),['Copy','Save','Summarize','Duplicate','Delete','Send to EHR']);
@@ -82,23 +97,49 @@ try {
   await historyActions.getByRole('button',{name:'Summarize',exact:true}).click();
   const historySummary=await historyResponse;assert.equal(historySummary.status(),200);const summaryText=await historySummary.text();assert.match(summaryText,/knee/i);
   await expect(page.locator('textarea').first()).toHaveValue(summaryText,{timeout:60000});
+  await page.locator('textarea').first().fill(summaryText+' Fictional reassessment completed.');
+  await historyActions.getByRole('button',{name:'Save',exact:true}).click();
+  await historyActions.getByRole('button',{name:'Send to EHR',exact:true}).click();
+  await expect(page.getByText('EHR connection required to send documentation.',{exact:true})).toBeVisible();
+  await page.getByLabel('Dismiss EHR message').click();assert.equal(confirmations,2);
   await historyActions.getByRole('button',{name:'Duplicate',exact:true}).click();
   await historyActions.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(1);
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
   for(const [width,height] of [[375,667],[420,800],[1280,900]]){
     await page.setViewportSize({width,height});await expect(page.getByLabel('Send message',{exact:true})).toBeInViewport();
     const dimensions=await page.evaluate(()=>({height:innerHeight,scroll:document.documentElement.scrollHeight,width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
     assert.ok(dimensions.scroll<=dimensions.height+1);assert.ok(dimensions.scrollWidth<=dimensions.width+1);
   }
+  await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's create your pain assessment.");
+  const labels=await page.getByText('AI Copilot',{exact:true}).evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>({size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight})));
+  assert.ok(labels.some(s=>s.size==='18px'&&s.weight==='500'));
+  const modeLabel=page.locator('span').filter({hasText:/^Nurse$/});
+  assert.equal(await modeLabel.evaluate(node=>getComputedStyle(node).fontSize),'18px');
+  const beforeNew=demoCalls.length;
+  await page.getByRole('button',{name:'New Conversation',exact:true}).click();
+  await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's prepare your admission report.");
+  await expect(page.getByText('Documentation actions',{exact:true})).toHaveCount(0);assert.equal(demoCalls.length,beforeNew);
   await page.getByLabel('Start voice input').click();await expect(page.getByRole('button',{name:'Stop',exact:true})).toBeVisible();
-  await expect(page.getByText(production?'00:06':'00:01',{exact:true})).toBeVisible({timeout:10000});
+  await expect(page.getByText(liveAi?'00:06':'00:01',{exact:true})).toBeVisible({timeout:10000});
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.getByRole('button',{name:'Preview',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Stop',exact:true}).click();
   const transcriptResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/transcribe'),{timeout:60000});
   await page.getByLabel('Send voice recording').click();const transcript=await transcriptResponse;assert.equal(transcript.status(),200);assert.match((await transcript.json()).text,/fictional|knee|pain/i);
   await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible({timeout:60000});
+  await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(2,'A new conversation creates a new independent document');
   assert.deepEqual(requests,[],'Demo must only contact its isolated AI API, never SMART, other Enterprise APIs, advertising, or EHR endpoints');
   for(const operation of ['session','chat','update','transcribe'])assert.ok(demoCalls.some(p=>p.endsWith('/'+operation)));
   assert.deepEqual(errors,[]);
+  if(!liveAi){
+    await page.route('**/api/enterprise/clinician-demo/session',route=>route.fulfill({status:503,json:{error:'Unavailable'}}));
+    await page.reload();await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
+    await page.route('**/api/enterprise/clinician-demo/session',async route=>{await new Promise(resolve=>setTimeout(resolve,3500));await route.fulfill({json:{expiresAt:new Date(Date.now()+3600000).toISOString()}});});
+    const retryStarted=Date.now();await page.getByRole('button',{name:'Try again',exact:true}).click();
+    await expect(page.getByRole('textbox',{name:'Message ShiftNote'})).toBeVisible();
+    assert.ok(Date.now()-retryStarted>=3500,'Entry screen must wait for slow workspace context');
+    await expect(page.locator('[data-conversation-welcome]')).toHaveCount(1);
+  }
   console.log('PASS: transition, demo CTA, sidebar, themes, templates, actions, history, duplicate/delete, compact layouts, and shared voice pipeline. Only isolated demo API requests.');
 } finally {await browser?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));}

@@ -20,7 +20,7 @@ const nav = [
   ["settings", "Settings", Settings],
 ] as const;
 
-export function PipShell({ children, enterprise }: { children: React.ReactNode; enterprise?: { themeSwitch: React.ReactNode; sendToEhr: (text: string) => void } }) {
+export function PipShell({ children, enterprise }: { children: React.ReactNode; enterprise?: { themeSwitch: React.ReactNode; sendToEhr: (text: string,noteId?:string) => void } }) {
   const product = useProduct();
   const [view, setView] = useState<View>("copilot");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -28,7 +28,6 @@ export function PipShell({ children, enterprise }: { children: React.ReactNode; 
 
   function selectTemplate(id: string) {
     product.setTemplate(id);
-    product.clearChat(false);
     setView("copilot");
   }
 
@@ -45,8 +44,8 @@ export function PipShell({ children, enterprise }: { children: React.ReactNode; 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--card)] px-3">
           <button aria-label="Open navigation" className="grid size-8 place-items-center rounded-lg hover:bg-[var(--muted)]" onClick={() => setDrawerOpen(true)}><Menu className="size-4" /></button>
-          <p className="min-w-0 flex-1 truncate text-xs font-medium">{nav.find(([id]) => id === view)?.[1]}</p>
-          <span className="truncate text-[10px] text-[var(--muted-foreground)]">{product.mode.name}</span>
+          <p className={cn("min-w-0 flex-1 truncate font-medium",enterprise&&view==='copilot'?"text-lg":"text-xs")}>{nav.find(([id]) => id === view)?.[1]}</p>
+          <span className={cn("truncate text-[var(--muted-foreground)]",enterprise?"text-lg font-medium":"text-[10px]")}>{product.mode.name}</span>
         </div>
 
         {view === "copilot" && <div className="min-h-0 flex-1">{children}</div>}
@@ -73,12 +72,12 @@ function PipFavorites() {
   return <MiniList title="Favorites">{product.favorites.length ? product.favorites.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.favoriteName || item.title}</p><p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Duplicate favorite" onClick={() => product.duplicateFavorite(item.id)} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete favorite" onClick={() => product.deleteFavorite(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No favorites yet." />}</MiniList>;
 }
 
-function PipHistory({ onSendToEhr }: { onSendToEhr?: (text: string) => void }) {
+function PipHistory({ onSendToEhr }: { onSendToEhr?: (text: string,noteId?:string) => void }) {
   const product = useProduct();
   const [openId, setOpenId] = useState<string | null>(null);
   const note = product.history.find((item) => item.id === openId);
   if (note) return <MiniList title=""><button className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--primary)]" onClick={() => setOpenId(null)}><ArrowLeft className="size-3.5" /> History</button><HistoryWorkspace compact noteId={note.id} onDeleted={() => setOpenId(null)} onSendToEhr={onSendToEhr} /></MiniList>;
-  return <MiniList title="History">{product.history.length ? product.history.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.title}</p><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Copy history" onClick={() => navigator.clipboard.writeText(item.preview)} size="icon" variant="ghost"><Copy className="size-3.5" /></Button><Button aria-label="Duplicate history" onClick={() => product.saveToHistory({ ...item, id: crypto.randomUUID(), title: `${item.title} copy`, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete history" onClick={() => product.deleteHistory(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No saved history yet." />}</MiniList>;
+  return <MiniList title="History">{product.history.length ? product.history.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.title}</p><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Copy history" onClick={() => navigator.clipboard.writeText(item.preview)} size="icon" variant="ghost"><Copy className="size-3.5" /></Button><Button aria-label="Duplicate history" onClick={() => product.duplicateHistory ? product.duplicateHistory(item.id) : product.saveToHistory({ ...item, id: crypto.randomUUID(), title: `${item.title} copy`, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete history" onClick={() => product.deleteHistory(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No saved history yet." />}</MiniList>;
 }
 
 function PipSettings() {

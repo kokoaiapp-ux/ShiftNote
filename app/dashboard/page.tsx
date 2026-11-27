@@ -88,7 +88,6 @@ useEffect(() => {
 
   function openTemplate(id: string) {
     product.setTemplate(id);
-    product.clearChat(false);
     router.push("/copilot");
   }
 

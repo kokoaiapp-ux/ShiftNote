@@ -6,7 +6,7 @@ import { ProductIcon } from "@/components/product/Icon";
 import { useProduct } from "@/components/product/ProductProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getTemplatesForMode } from "@/lib/product-data";
+import { CUSTOM_TEMPLATE_ID, getTemplatesForMode } from "@/lib/product-data";
 
 export default function TemplatesPage() {
   const router = useRouter();
@@ -14,7 +14,6 @@ export default function TemplatesPage() {
   const available = getTemplatesForMode(product.mode.id);
 
   function choose(id: string, starter?: string) {
-    product.clearChat();
     product.setTemplate(id, starter);
     router.push("/copilot");
   }
@@ -25,7 +24,7 @@ export default function TemplatesPage() {
       <div className="mb-4 rounded-2xl border border-dashed border-[var(--primary)]/40 bg-[var(--primary-soft)] p-5">
         <h2 className="font-semibold">Custom Template</h2>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">Can&apos;t find the template you need? Describe your needs naturally and let ShiftNote generate professional clinical documentation.</p>
-        <Button className="mt-4" onClick={() => { product.clearChat(); router.push("/copilot"); }}>Use Custom Template</Button>
+        <Button className="mt-4" onClick={() => { product.setTemplate(CUSTOM_TEMPLATE_ID); router.push("/copilot"); }}>Use Custom Template</Button>
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {available.map((template) => (
@@ -44,7 +43,7 @@ export default function TemplatesPage() {
         <section className="mt-10">
           <h2 className="text-xl font-semibold">My Templates</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {product.customTemplates.filter((item) => item.modeId === product.mode.id).map((item) => <Card key={item.id}><CardContent><h3 className="font-semibold">{item.name}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[var(--muted-foreground)]">{item.description}</p><Button className="mt-4" onClick={() => { product.clearChat(); router.push("/copilot"); }} size="sm">Use custom template</Button></CardContent></Card>)}
+            {product.customTemplates.filter((item) => item.modeId === product.mode.id).map((item) => <Card key={item.id}><CardContent><h3 className="font-semibold">{item.name}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[var(--muted-foreground)]">{item.description}</p><Button className="mt-4" onClick={() => { product.setTemplate(CUSTOM_TEMPLATE_ID); router.push("/copilot"); }} size="sm">Use custom template</Button></CardContent></Card>)}
           </div>
         </section>
       )}

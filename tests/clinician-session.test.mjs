@@ -38,11 +38,19 @@ test('authenticated workspace loads and saves encrypted session data; no tokens 
   const demoHtml=await demo.text();assert.doesNotMatch(demoHtml,/synthetic-access-private|synthetic-refresh-private|synthetic-clinician/);
   assert.deepEqual(calls,[],'Public demo must not read an existing authenticated SMART session');
   const first=await request('/api/enterprise/clinician/state');assert.equal(first.status,200,JSON.stringify(calls));const initial=await first.json();assert.deepEqual(initial.workspace,emptyClinicianWorkspace());assert.ok(!JSON.stringify(initial).includes('synthetic-access-private'));
-  const workspace=emptyClinicianWorkspace();workspace.history=[{id:'note',title:'Synthetic',favoriteName:'Synthetic',preview:'Synthetic clinical documentation',modeId:'nurse',templateId:workspace.templateId,createdAt:version,lastUpdated:version}];
+  const workspace=emptyClinicianWorkspace();workspace.documentationId='note';workspace.history=[{id:'note',title:'Synthetic',favoriteName:'Synthetic',preview:'Synthetic clinical documentation',modeId:'nurse',templateId:workspace.templateId,createdAt:version,lastUpdated:version,ehrDelivery:{lastAttempt:'sent',lastSuccessfulRevision:1,editedSinceSubmission:false}}];
   const saved=await request('/api/enterprise/clinician/state',{workspace:{...workspace,organizationId:'foreign',tokens:{access_token:'forged'}},revision:initial.revision});assert.equal(saved.status,200);assert.equal(writes,1);
   const stored=unseal(row.encrypted_payload,key,context);assert.deepEqual(stored.tokens,tokens);assert.equal(stored.workspace.organizationId,undefined);assert.equal(stored.workspace.tokens,undefined);assert.ok(!row.encrypted_payload.includes('Synthetic clinical documentation'));
   const loaded=await (await request('/api/enterprise/clinician/state')).json();assert.equal(loaded.workspace.history[0].preview,'Synthetic clinical documentation');
   assert.equal((await request('/api/enterprise/clinician/state',{workspace,revision:initial.revision})).status,409);assert.equal(writes,1);
+  assert.equal(loaded.workspace.documentationId,'note');assert.equal(loaded.workspace.history[0].ehrDelivery,undefined,'Client cannot forge successful delivery');
+  for(let i=0;i<3;i++){
+    const current=await (await request('/api/enterprise/clinician/state')).json();
+    current.workspace.history[0].preview='Updated fictional documentation';
+    current.workspace.history[0].ehrDelivery={lastAttempt:'unavailable',editedSinceSubmission:false};
+    assert.equal((await request('/api/enterprise/clinician/state',{workspace:current.workspace,revision:current.revision})).status,200);
+  }
+  const final=await (await request('/api/enterprise/clinician/state')).json();assert.equal(final.workspace.history.length,1);assert.equal(final.workspace.history[0].contentRevision,2);assert.equal(final.workspace.history[0].ehrDelivery.lastAttempt,'unavailable');
   assert.equal((await request('/enterprise/clinician')).headers.get('location'),'https://www.shiftnote.care/enterprise/clinician/workspace');
   foreign=true;assert.equal((await request('/api/enterprise/clinician/state')).status,401);foreign=false;
   row.revoked_at=new Date().toISOString();assert.equal((await request('/api/enterprise/clinician/state')).status,401);

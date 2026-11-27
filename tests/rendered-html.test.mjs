@@ -38,13 +38,13 @@ test("protects the clinical copilot and keeps the compact template switcher wire
   const chat = await readFile(new URL("../components/floating-assistant/ChatInterface.tsx", import.meta.url), "utf8");
   assert.match(chat, /ShiftNote AI Clinical Copilot/);
   assert.match(chat, /Current template/i);
-  assert.match(chat, /Type or dictate the clinical information you want documented/);
+  assert.match(chat, /data-conversation-welcome/);
   assert.match(chat, /aria-label="Message ShiftNote"/);
   assert.match(chat, /aria-label="Send message"/);
   assert.match(chat, /aria-label="Select template"/);
   assert.doesNotMatch(chat, /Initial Documentation|Routine Follow-up|Change in Status/);
 });
-test("template switcher is mode-scoped and clears chat without navigation", async () => {
+test("template switcher is mode-scoped and preserves the active conversation", async () => {
   const chat = await readFile(
     new URL("../components/floating-assistant/ChatInterface.tsx", import.meta.url),
     "utf8",
@@ -53,7 +53,7 @@ test("template switcher is mode-scoped and clears chat without navigation", asyn
   assert.match(chat, /getTemplatesForMode\(product\.mode\.id\)\.map/);
   assert.match(chat, /selectTemplate\(CUSTOM_TEMPLATE_ID\)/);
   assert.match(chat, /product\.setTemplate\(templateId\)/);
-  assert.match(chat, /product\.clearChat\(false\)/);
+  assert.doesNotMatch(chat, /product\.clearChat/);
   assert.match(chat, /setTemplatePickerOpen\(false\)/);
   assert.doesNotMatch(chat, /selectTemplate[\s\S]*router\.(?:push|replace)/);
 });
@@ -227,9 +227,9 @@ test("summarize, Nurse reports, Custom Documentation wording, and signup routing
   assert.match(chat, /Already saved/);
   assert.match(chat, /savedResponsesRef/);
   assert.match(chat, /product\.history\.some/);
-  assert.match(chat, /Start your Custom Documentation/);
-  assert.match(chat, /Describe the patient's condition or tap the microphone to speak\. ShiftNote will generate your documentation\./);
-  assert.match(chat, /Start your \$\{product\.template\.name\}/);
+  assert.doesNotMatch(chat, /Start your Custom Documentation|Start your \$\{product\.template\.name\}/);
+  assert.match(chat, /data-conversation-welcome/);
+  assert.match(chat, /product\.welcomeMessage/);
   for (const template of ["Admission Report", "Discharge Report"]) assert.match(data, new RegExp(template));
   for (const scenario of ["New admission", "Hospital admission", "Facility admission", "Initial assessment", "Admission after transfer", "Routine discharge", "Hospital transfer", "Home discharge", "Hospice discharge", "Discharge summary"]) assert.match(data, new RegExp(scenario));
   assert.equal((landing.match(/href="\/signup"/g) || []).length, 2);
@@ -283,7 +283,7 @@ test("mobile Copilot constrains scrolling to messages and stacks the composer", 
   assert.match(chat, /ShiftNote AI Clinical Copilot/);
   assert.match(chat, /Current Template:/);
   assert.match(chat, /New Conversation/);
-  assert.match(page, /onNewConversation=\{\(\) => product\.clearChat\(\)\}/);
+  assert.match(page, /onNewConversation=\{\(\) => product\.clearChat\(false\)\}/);
   assert.doesNotMatch(page, /AI workspace|xl:grid-cols/);
   assert.match(chat, /min-h-0 flex-1 overflow-y-auto/);
   assert.match(chat, /flex flex-wrap items-end gap-1/);
