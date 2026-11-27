@@ -33,7 +33,14 @@ export async function POST(request:Request,context:Context) {
     let payload:Record<string,unknown>;
     if(operation==='chat'){
       try {
-        const parsed=parseClinicianWorkspace({...body,history:[],customTemplates:[]});
+        // The shared SDK adds step/reasoning markers to completed assistant messages.
+        // Carry only their visible documentation forward; never accept files/tools/system roles.
+        const messages=Array.isArray(body.messages)?body.messages.map(value=>{
+          if(!value||typeof value!=='object')return value;
+          const message=value as Record<string,unknown>;
+          return message.role==='assistant'&&Array.isArray(message.parts)?{...message,parts:message.parts.filter(part=>!part||typeof part!=='object'||!['step-start','reasoning'].includes(String(part.type)))}:message;
+        }):body.messages;
+        const parsed=parseClinicianWorkspace({...body,messages,history:[],customTemplates:[]});
         if(!parsed.messages.length||parsed.messages.length>20||JSON.stringify(parsed.messages).length>24000)throw new Error();
         payload={messages:parsed.messages,modeId:parsed.modeId,templateId:parsed.templateId};
       }catch{throw new EnterpriseError('Demo conversation is too long or invalid. Start a new conversation.',400);}

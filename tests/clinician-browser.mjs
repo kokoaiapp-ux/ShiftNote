@@ -34,11 +34,12 @@ try {
       if(operation==='session')return route.fulfill({json:{expiresAt:new Date(Date.now()+3600000).toISOString()}});
       if(operation==='transcribe')return route.fulfill({json:{text:'Fictional patient reports right knee pain.'}});
       if(operation==='update')return route.fulfill({body:fixture,contentType:'text/plain'});
-      if(operation==='chat')return route.fulfill({contentType:'text/event-stream',headers:{'x-vercel-ai-ui-message-stream':'v1'},body:[{type:'start',messageId:crypto.randomUUID()},{type:'text-start',id:'text'},{type:'text-delta',id:'text',delta:fixture},{type:'text-end',id:'text'},{type:'finish'}].map(v=>'data: '+JSON.stringify(v)+'\n\n').join('')+'data: [DONE]\n\n'});
+      if(operation==='chat')return route.fulfill({contentType:'text/event-stream',headers:{'x-vercel-ai-ui-message-stream':'v1'},body:[{type:'start',messageId:crypto.randomUUID()},{type:'start-step'},{type:'text-start',id:'text'},{type:'text-delta',id:'text',delta:fixture},{type:'text-end',id:'text'},{type:'finish-step'},{type:'finish'}].map(v=>'data: '+JSON.stringify(v)+'\n\n').join('')+'data: [DONE]\n\n'});
     }
     if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();
   });
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  page.on('response',response=>{if(response.url().includes('/api/enterprise/clinician-demo/'))console.log('Demo API:',new URL(response.url()).pathname.split('/').at(-1),response.status());});
   await page.goto(origin+'/enterprise');
   await page.getByRole('link',{name:'View Clinician Workspace Demo',exact:true}).click();
   await expect(page.getByRole('heading',{name:'ShiftNote Clinician Workspace',exact:true})).toBeVisible();
@@ -70,15 +71,17 @@ try {
   await actions.getByRole('button',{name:'Regenerate',exact:true}).click();await (await regenerateResponse).finished();
   await expect(actions.getByRole('button',{name:'Regenerate',exact:true})).toBeEnabled({timeout:60000});
   const summaryResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'));
-  await actions.getByRole('button',{name:'Summarize',exact:true}).click();await summaryResponse;
+  await actions.getByRole('button',{name:'Summarize',exact:true}).click();const summary=await summaryResponse;assert.equal(summary.status(),200);await summary.finished();
   await expect(page.getByRole('button',{name:'Summarize',exact:true})).toBeEnabled({timeout:60000});
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
   await page.getByRole('button',{name:'Open / Edit',exact:true}).first().click();
   const historyActions=page.getByRole('button',{name:'Delete',exact:true}).locator('..');
   assert.deepEqual(await historyActions.getByRole('button').allTextContents(),['Copy','Save','Summarize','Duplicate','Delete','Send to EHR']);
   await expect(page.getByText('Attach',{exact:true})).toHaveCount(0);
+  const historyResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/update'),{timeout:60000});
   await historyActions.getByRole('button',{name:'Summarize',exact:true}).click();
-  await expect(page.locator('textarea').first()).toHaveValue(/knee/i,{timeout:60000});
+  const historySummary=await historyResponse;assert.equal(historySummary.status(),200);const summaryText=await historySummary.text();assert.match(summaryText,/knee/i);
+  await expect(page.locator('textarea').first()).toHaveValue(summaryText,{timeout:60000});
   await historyActions.getByRole('button',{name:'Duplicate',exact:true}).click();
   await historyActions.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();

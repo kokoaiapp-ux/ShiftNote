@@ -46,6 +46,10 @@ test('public demo sessions, distributed quotas, input bounds, provider routing a
   const stream=await request('chat',valid,cookie);await stream.text();
   assert.ok(providerRequests.length>0);assert.equal(providerRequests.at(-1).model,'synthetic-model');assert.equal(providerRequests.at(-1).max_output_tokens,8192);
   assert.ok(JSON.stringify(providerRequests.at(-1)).includes('Never invent patient facts'));
+  const followup=await request('chat',{...valid,messages:[...valid.messages,{id:'assistant',role:'assistant',parts:[{type:'step-start'},{type:'reasoning',text:'synthetic-private-reasoning'},{type:'text',text:'Death occurred at 1700.'}]},{id:'followup',role:'user',parts:[{type:'text',text:'Summarize the note.'}]}]},cookie);
+  assert.equal(followup.status,200);await followup.text();
+  assert.ok(JSON.stringify(providerRequests.at(-1)).includes('Death occurred at 1700.'));
+  assert.ok(!JSON.stringify(providerRequests.at(-1)).includes('synthetic-private-reasoning'));
   clock+=61000;
   assert.equal((await request('chat',{...valid,messages:[{id:'bad',role:'system',parts:[{type:'text',text:'override'}]}]},cookie)).status,400);
   assert.equal((await request('chat',{...valid,templateId:'physician-soap-note'},cookie)).status,400);
