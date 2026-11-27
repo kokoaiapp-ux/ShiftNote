@@ -4,8 +4,6 @@ import { CUSTOM_TEMPLATE_ID, modes, type CustomTemplate } from '@/lib/product-da
 
 export type ClinicianWorkspaceData = { modeId: string; templateId: string; messages: UIMessage[]; history: SavedNote[]; customTemplates: CustomTemplate[] };
 export const emptyClinicianWorkspace = (): ClinicianWorkspaceData => ({modeId:'nurse',templateId:CUSTOM_TEMPLATE_ID,messages:[],history:[],customTemplates:[]});
-export const demoNote = 'Demonstration only. The fictional patient is alert and comfortable at rest. Safety measures are in place. Continue documenting only observed findings and interventions.';
-export const demoTranscript = 'Demo dictation: the fictional patient is alert and comfortable at rest.';
 export type EhrSendResult = { sent: false; message: string };
 // No vendor transport exists in this milestone. Never claim that a note was sent.
 export function unavailableEhrSend(demo: boolean): EhrSendResult {

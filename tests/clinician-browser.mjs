@@ -1,4 +1,4 @@
-// Isolated browser regression. Pass --production to verify the public synthetic demo only.
+// Isolated UI regression with test-only API fixtures. --production exercises real demo AI with fictional input.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -21,10 +21,23 @@ if(!production)await new Promise(resolve=>server.listen(0,'localhost',resolve));
 const origin=production?'https://www.shiftnote.care':'http://localhost:'+server.address().port;
 let browser;
 try {
-  browser=await chromium.launch({channel:'msedge',headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
+  browser=await chromium.launch({channel:'msedge',headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',...(process.env.DEMO_TEST_AUDIO?['--use-file-for-fake-audio-capture='+process.env.DEMO_TEST_AUDIO]:[])]});
   const context=await browser.newContext({viewport:{width:420,height:800},permissions:['microphone','clipboard-read','clipboard-write']});
-  const requests=[],errors=[];
-  await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin!==origin){requests.push('external');return route.abort();}if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();});
+  const requests=[],errors=[],demoCalls=[];
+  const fixture='Fictional patient reports right knee pain rated 6/10 at 14:00. Repositioning provided. Pain decreased to 3/10 at 14:30.';
+  await context.route('**/*',async route=>{
+    const url=new URL(route.request().url());if(url.origin!==origin){requests.push('external');return route.abort();}
+    if(url.pathname.startsWith('/api/enterprise/clinician-demo/')){
+      demoCalls.push(url.pathname);
+      if(production)return route.continue();
+      const operation=url.pathname.split('/').at(-1);
+      if(operation==='session')return route.fulfill({json:{expiresAt:new Date(Date.now()+3600000).toISOString()}});
+      if(operation==='transcribe')return route.fulfill({json:{text:'Fictional patient reports right knee pain.'}});
+      if(operation==='update')return route.fulfill({body:fixture,contentType:'text/plain'});
+      if(operation==='chat')return route.fulfill({contentType:'text/event-stream',headers:{'x-vercel-ai-ui-message-stream':'v1'},body:[{type:'start',messageId:crypto.randomUUID()},{type:'text-start',id:'text'},{type:'text-delta',id:'text',delta:fixture},{type:'text-end',id:'text'},{type:'finish'}].map(v=>'data: '+JSON.stringify(v)+'\n\n').join('')+'data: [DONE]\n\n'});
+    }
+    if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();
+  });
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/enterprise');
   await page.getByRole('link',{name:'View Clinician Workspace Demo',exact:true}).click();
@@ -46,21 +59,26 @@ try {
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'Templates',exact:true}).click();
   await page.getByRole('button',{name:'Pain Assessment',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Start your Pain Assessment'})).toBeVisible();
-  await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Synthetic documentation for a fictional patient.');
+  await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional patient: right knee pain 6/10 at 14:00. Repositioned. Pain 3/10 at 14:30. Document only these facts.');
   await page.getByLabel('Send message',{exact:true}).click();
-  await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible({timeout:60000});
   const actions=page.getByText('Documentation actions',{exact:true}).locator('..');
   assert.deepEqual(await actions.getByRole('button').allTextContents(),['Copy','Save','Template','Edit','Regenerate','Summarize','Send to EHR']);
   await actions.getByRole('button',{name:'Save',exact:true}).click();await expect(actions.getByRole('button',{name:'Already saved',exact:true})).toBeVisible();
   await actions.getByRole('button',{name:'Send to EHR',exact:true}).click();await expect(page.getByText('EHR connection required to send documentation.',{exact:true})).toBeVisible();await page.getByLabel('Dismiss EHR message').click();
-  await actions.getByRole('button',{name:'Summarize',exact:true}).click();await expect(actions.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible();
+  const regenerateResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'),{timeout:60000});
+  await actions.getByRole('button',{name:'Regenerate',exact:true}).click();await (await regenerateResponse).finished();
+  await expect(actions.getByRole('button',{name:'Regenerate',exact:true})).toBeEnabled({timeout:60000});
+  const summaryResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'));
+  await actions.getByRole('button',{name:'Summarize',exact:true}).click();await summaryResponse;
+  await expect(page.getByRole('button',{name:'Summarize',exact:true})).toBeEnabled({timeout:60000});
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
   await page.getByRole('button',{name:'Open / Edit',exact:true}).first().click();
   const historyActions=page.getByRole('button',{name:'Delete',exact:true}).locator('..');
   assert.deepEqual(await historyActions.getByRole('button').allTextContents(),['Copy','Save','Summarize','Duplicate','Delete','Send to EHR']);
   await expect(page.getByText('Attach',{exact:true})).toHaveCount(0);
   await historyActions.getByRole('button',{name:'Summarize',exact:true}).click();
-  await expect(page.locator('textarea').first()).toHaveValue(/Demonstration only/);
+  await expect(page.locator('textarea').first()).toHaveValue(/knee/i,{timeout:60000});
   await historyActions.getByRole('button',{name:'Duplicate',exact:true}).click();
   await historyActions.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
   await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
@@ -70,11 +88,14 @@ try {
     assert.ok(dimensions.scroll<=dimensions.height+1);assert.ok(dimensions.scrollWidth<=dimensions.width+1);
   }
   await page.getByLabel('Start voice input').click();await expect(page.getByRole('button',{name:'Stop',exact:true})).toBeVisible();
-  await expect(page.getByText('00:01',{exact:true})).toBeVisible({timeout:5000});
+  await expect(page.getByText(production?'00:06':'00:01',{exact:true})).toBeVisible({timeout:10000});
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.getByRole('button',{name:'Preview',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Stop',exact:true}).click();
-  await page.getByLabel('Send voice recording').click();await expect(page.getByText('Demo dictation: the fictional patient is alert and comfortable at rest.',{exact:true})).toBeVisible();
-  assert.deepEqual(requests,[],'Demo must not contact AI, Supabase, advertising, or EHR endpoints');
+  const transcriptResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/transcribe'),{timeout:60000});
+  await page.getByLabel('Send voice recording').click();const transcript=await transcriptResponse;assert.equal(transcript.status(),200);assert.match((await transcript.json()).text,/fictional|knee|pain/i);
+  await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible({timeout:60000});
+  assert.deepEqual(requests,[],'Demo must only contact its isolated AI API, never SMART, other Enterprise APIs, advertising, or EHR endpoints');
+  for(const operation of ['session','chat','update','transcribe'])assert.ok(demoCalls.some(p=>p.endsWith('/'+operation)));
   assert.deepEqual(errors,[]);
-  console.log('PASS: transition, demo CTA, sidebar, themes, templates, actions, history, duplicate/delete, compact layouts, and shared voice record/preview/continue/send. No external or API requests.');
+  console.log('PASS: transition, demo CTA, sidebar, themes, templates, actions, history, duplicate/delete, compact layouts, and shared voice pipeline. Only isolated demo API requests.');
 } finally {await browser?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));}

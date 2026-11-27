@@ -4,7 +4,7 @@ import { openai } from "@ai-sdk/openai";
 import { getMode, getTemplate } from "@/lib/product-data";
 
 
-export async function updateDocumentation(request: Request) {
+export async function updateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}) {
   if (!process.env.OPENAI_API_KEY || !process.env.OPENAI_MODEL) {
     return Response.json(
       { error: "AI is not configured. Add OPENAI_API_KEY and OPENAI_MODEL to .env.local." },
@@ -34,6 +34,7 @@ export async function updateDocumentation(request: Request) {
   const mode = getMode(modeId);
   const template = getTemplate(templateId);
   const result = streamText({
+    ...limits,
     model: openai(process.env.OPENAI_MODEL),
     temperature: 0.1,
     system: isSummarize ? `You concisely rewrite existing clinical documentation.

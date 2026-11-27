@@ -27,7 +27,7 @@ Remind the user that they remain responsible for reviewing and attesting the fin
 Assume all examples should be de-identified.
 Sparse input should still produce the best safe draft possible, with omissions identified rather than invented.`;
 
-export async function generateDocumentation(request: Request) {
+export async function generateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}) {
   if (!process.env.OPENAI_API_KEY) {
     return Response.json(
       { error: "AI is not configured. Add OPENAI_API_KEY to .env.local and restart the server." },
@@ -66,6 +66,7 @@ ACTIVE TEMPLATE: ${template.name}
 Purpose: ${template.description}
 ${templateBehavior}`;
   const result = streamText({
+    ...limits,
     model: openai(process.env.OPENAI_MODEL),
     system,
     messages: await convertToModelMessages(messages),
