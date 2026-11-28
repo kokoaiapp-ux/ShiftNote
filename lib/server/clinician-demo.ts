@@ -46,7 +46,9 @@ export async function startDemo(request:Request) {
   demoOrigin(request);
   const existing=readSession(request);if(existing)return demoJson({expiresAt:new Date(existing.expires).toISOString()});
   const ip=visitor(request);
-  await quota('sessions:'+ip,3,86400);
+  // Fresh session-start allowance for this policy rollout only. AI request,
+  // burst, daily and global counters keep their existing keys and usage.
+  await quota('sessions:v2:'+ip,6,86400);
   await quota('sessions:global',300,86400);
   const session={id:randomBytes(32).toString('base64url'),ip,expires:Date.now()+lifetime*1000};
   const payload=Buffer.from(JSON.stringify(session)).toString('base64url');
@@ -60,10 +62,10 @@ export async function authorizeDemo(request:Request,operation:string) {
   if(!session)throw new EnterpriseError('Demo session ended. Reload the demo to continue.',401);
   // Atomic shared database quotas survive cold starts and parallel function instances.
   await quota('burst:'+session.ip,6,60);
-  await quota('session:'+session.id,20,lifetime);
-  await quota('daily:'+session.ip,40,86400);
-  if(operation==='transcribe')await quota('audio:'+session.id,5,lifetime);
-  await quota('requests:global',200,86400);
+  await quota('session:'+session.id,30,lifetime);
+  await quota('daily:'+session.ip,60,86400);
+  if(operation==='transcribe')await quota('audio:'+session.id,8,lifetime);
+  await quota('requests:global',300,86400);
 }
 export async function demoBytes(request:Request,max:number) {
   const reader=request.body?.getReader();if(!reader)throw new EnterpriseError('Request required.',400);

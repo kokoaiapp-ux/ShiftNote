@@ -7,6 +7,9 @@ test('public demo sessions, distributed quotas, input bounds, provider routing a
   Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:'https://synthetic.supabase.co',SUPABASE_SERVICE_ROLE_KEY:key,OPENAI_API_KEY:'synthetic-openai-key',OPENAI_MODEL:'synthetic-model',VERCEL:'1'});
   t.after(()=>{for(const k of ['NEXT_PUBLIC_SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','OPENAI_API_KEY','OPENAI_MODEL','VERCEL']){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}});
   const counts=new Map(),calls=[],providerRequests=[],limits=new Set();let outage=false,blockLimit=0,clock=Date.now();
+  const digest=value=>createHmac('sha256',key).update('clinician-demo-v1:'+value).digest('base64url');
+  const visitor=digest('ip:192.0.2.1');
+  counts.set(digest('quota:sessions:'+visitor),{count:50,expires:clock+86400000});
   t.mock.method(Date,'now',()=>clock);
   t.mock.method(globalThis,'fetch',async(input,init)=>{
     const r=new Request(input,init),url=new URL(r.url);
@@ -60,12 +63,14 @@ test('public demo sessions, distributed quotas, input bounds, provider routing a
   for(let i=0;i<4;i++)await request('update',{},cookie);
   assert.equal((await request('chat',valid,cookie)).status,429);assert.equal(providerRequests.length,mark,'Quota denial must precede provider calls');
   clock+=61000;outage=true;assert.equal((await request('chat',valid,cookie)).status,503);outage=false;
-  blockLimit=200;assert.equal((await request('chat',valid,cookie)).status,429);blockLimit=0;assert.equal(providerRequests.length,mark);
+  blockLimit=300;assert.equal((await request('chat',valid,cookie)).status,429);blockLimit=0;assert.equal(providerRequests.length,mark);
   let exhausted=false;
-  for(let i=0;i<21;i++){clock+=61000;const r=await request('update',{},cookie);if(r.status===429){exhausted=true;break;}assert.equal(r.status,400);}
+  for(let i=0;i<31;i++){clock+=61000;const r=await request('update',{},cookie);if(r.status===429){exhausted=true;break;}assert.equal(r.status,400);}
   assert.ok(exhausted,'One-hour session budget must be enforced independently of burst limits');
-  for(const limit of [3,300,6,20,40,5,200])assert.ok(limits.has(limit),'Required quota missing');
-  for(let i=0;i<2;i++)assert.equal((await request('session',{})).status,200);
+  for(const limit of [6,300,30,60,8])assert.ok(limits.has(limit),'Required quota missing');
+  assert.ok(counts.has(digest('quota:daily:'+visitor)),'Existing daily AI counter must be retained');
+  assert.ok(counts.has(digest('quota:requests:global')),'Existing global AI counter must be retained');
+  for(let i=0;i<5;i++)assert.equal((await request('session',{})).status,200);
   assert.equal((await request('session',{})).status,429,'Deleting cookies must not bypass IP session-issuance quota');
   const token=cookie.split('=')[1].split('.')[0],payload=JSON.parse(Buffer.from(token,'base64url').toString());
   const signed=Buffer.from(JSON.stringify({...payload,expires:clock-1})).toString('base64url');
