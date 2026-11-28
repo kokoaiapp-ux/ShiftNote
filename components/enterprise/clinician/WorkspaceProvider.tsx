@@ -101,7 +101,7 @@ export function WorkspaceProvider({demo,initial,revision,expiresAt,children}:Pro
   },[api,expire]);
   const unsupported=()=>{throw new Error('This action is not available in the Clinician Workspace.');};
   const value:NonNullable<ContextType<typeof ProductContext>>={
-    welcomeMessage:welcome.text,documentationId:data.documentationId,saveCurrentDocumentation:preview=>{saveDocument(preview);},saveReviewedDocumentation,
+    welcomeMessage:welcome.text,welcomeAnimation:welcome.animation,documentationId:data.documentationId,saveCurrentDocumentation:preview=>{saveDocument(preview);},saveReviewedDocumentation,
     duplicateHistory:(id,preview)=>{const note=dataRef.current.history.find(n=>n.id===id);if(note)update(v=>({...v,history:[duplicateEnterpriseNote(note,preview),...v.history]}));},
     mode:getMode(data.modeId),template:getTemplate(data.templateId),setMode:id=>{welcome.selectionChanged();update(v=>({...v,modeId:id,templateId:getTemplate(v.templateId).modeIds.includes(id)?v.templateId:CUSTOM_TEMPLATE_ID}));},setTemplate:id=>{welcome.selectionChanged();update(v=>({...v,templateId:id}));},
     theme,setTheme,compact:false,setCompact:()=>{},primaryColor:'#176b4c',setPrimaryColor:()=>{},recentTemplates:[],favorites:[],history:data.history,historyReadOnly:expired,customTemplates:data.customTemplates,

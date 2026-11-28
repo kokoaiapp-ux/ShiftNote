@@ -41,6 +41,13 @@ try {
     if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();
   });
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    window.welcomeSamples=[];
+    new MutationObserver(()=>{
+      const text=document.querySelector('[data-conversation-welcome]')?.textContent;
+      if(text&&window.welcomeSamples.at(-1)!==text)window.welcomeSamples.push(text);
+    }).observe(document,{childList:true,subtree:true,characterData:true});
+  });
   let confirmations=0;page.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');confirmations++;await dialog.accept();});
   page.on('response',response=>{if(response.url().includes('/api/enterprise/clinician-demo/'))console.log('Demo API:',new URL(response.url()).pathname.split('/').at(-1),response.status());});
   await page.goto(origin+'/enterprise');
@@ -52,6 +59,11 @@ try {
   assert.ok(Date.now()-started>=3000,'Workspace must wait at least three seconds');
   const welcome=page.locator('[data-conversation-welcome]');
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Hello! I'm ShiftNote, your AI Clinical Documentation Copilot.");
+  const firstGreeting="Hello! I'm ShiftNote, your AI Clinical Documentation Copilot. Describe your clinical facts by speaking or typing, and I'll help you create your documentation.";
+  await expect(welcome).toHaveText(firstGreeting);
+  const samples=await page.evaluate(()=>window.welcomeSamples);
+  assert.ok(samples.some(value=>value.trim().split(/\s+/).length<10),'Initial greeting must visibly reveal words');
+  for(const value of samples)assert.ok(firstGreeting.startsWith(value),'Animation must preserve exact message content');
   await expect(page.getByText('Documentation actions',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Attach files')).toHaveCount(0);
   await page.getByLabel('Open navigation').click();
@@ -60,6 +72,7 @@ try {
   await expect(page.locator('[data-clinician-mode]')).toHaveAttribute('data-theme','dark');
   await page.getByRole('button',{name:'Light mode',exact:true}).click();
   await expect(page.locator('[data-clinician-mode]')).toHaveAttribute('data-theme','light');
+  await expect(welcome).toHaveText(firstGreeting);
   await nav.getByRole('button',{name:'Modes',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Choose Mode'})).toBeVisible();
   await page.getByRole('button',{name:'Nurse',exact:true}).click();
@@ -67,6 +80,7 @@ try {
   await page.getByRole('button',{name:'Pain Assessment',exact:true}).click();
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's create your pain assessment.");
   await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional patient: right knee pain 6/10 at 14:00. Repositioned. Pain 3/10 at 14:30. Document only these facts.');
+  assert.equal(await welcome.textContent(),"Let's create your pain assessment. Describe the patient's condition and relevant clinical findings by speaking or typing.",'Typing immediately completes the welcome');
   await page.getByLabel('Send message',{exact:true}).click();
   await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible({timeout:60000});
   const actions=page.getByText('Documentation actions',{exact:true}).locator('..');
@@ -121,6 +135,7 @@ try {
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's prepare your admission report.");
   await expect(page.getByText('Documentation actions',{exact:true})).toHaveCount(0);assert.equal(demoCalls.length,beforeNew);
   await page.getByLabel('Start voice input').click();await expect(page.getByRole('button',{name:'Stop',exact:true})).toBeVisible();
+  assert.equal(await welcome.textContent(),"Let's prepare your admission report. Describe the patient's condition and relevant clinical findings by speaking or typing.",'Starting recording completes the starter');
   await expect(page.getByText(liveAi?'00:06':'00:01',{exact:true})).toBeVisible({timeout:10000});
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.getByRole('button',{name:'Preview',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Stop',exact:true}).click();
@@ -140,6 +155,19 @@ try {
     await expect(page.getByRole('textbox',{name:'Message ShiftNote'})).toBeVisible();
     assert.ok(Date.now()-retryStarted>=3500,'Entry screen must wait for slow workspace context');
     await expect(page.locator('[data-conversation-welcome]')).toHaveCount(1);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.getByRole('button',{name:'New Conversation',exact:true}).click();
+    const shortGreeting="Let's create your documentation. Describe the clinical facts by speaking or typing.";
+    assert.equal(await welcome.textContent(),shortGreeting,'Reduced motion shows the full message immediately');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(await welcome.textContent(),shortGreeting,'Disabling reduced motion must not replay a completed greeting');
+    await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
+    await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
+    assert.equal(await welcome.textContent(),shortGreeting,'Returning from History must not replay a completed greeting');
+    await page.getByRole('button',{name:'New Conversation',exact:true}).click();
+    assert.notEqual(await welcome.textContent(),shortGreeting,'A new conversation animates even when the starter text is unchanged');
+    await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional facts');
+    assert.equal(await welcome.textContent(),shortGreeting);
   }
   console.log('PASS: transition, demo CTA, sidebar, themes, templates, actions, history, duplicate/delete, compact layouts, and shared voice pipeline. Only isolated demo API requests.');
 } finally {await browser?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));}

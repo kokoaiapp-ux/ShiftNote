@@ -8,6 +8,7 @@ import { useProduct, type SavedNote } from "@/components/product/ProductProvider
 import { Button } from "@/components/ui/button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { GenerationIndicator } from "@/components/product/GenerationIndicator";
+import { WelcomeText } from '@/components/product/WelcomeText';
 import { CUSTOM_TEMPLATE_ID, getTemplatesForMode } from "@/lib/product-data";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +110,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
     event.preventDefault();
     const value = input.trim();
     if (!canSend) return;
+    product.welcomeAnimation?.complete();
     const transfer = new DataTransfer();
     attachments.forEach((file) => transfer.items.add(file));
     onSend(value, transfer.files.length ? transfer.files : undefined);
@@ -161,6 +163,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
   }
 
   async function startRecording() {
+    product.welcomeAnimation?.complete();
     recordingOriginRef.current = input.trim();
     speechBaseRef.current = input.trim();
     setRecordingSeconds(0);
@@ -267,7 +270,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" ref={scrollRef}>
           <div className="space-y-4">
-            {product.welcomeMessage&&<div className="flex justify-start" data-conversation-welcome><div className="max-w-[94%] whitespace-pre-wrap rounded-2xl rounded-bl-md border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm leading-6">{product.welcomeMessage}</div></div>}
+            {product.welcomeMessage&&<div className="flex justify-start" data-conversation-welcome><div className="max-w-[94%] whitespace-pre-wrap rounded-2xl rounded-bl-md border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm leading-6">{product.welcomeAnimation?<WelcomeText animation={product.welcomeAnimation}/>:product.welcomeMessage}</div></div>}
             {messages.map((message) => {
               const text = messageText(message);
               if (!text) return null;
@@ -345,7 +348,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
           <input accept=".pdf,.doc,.docx,.txt,image/*" className="hidden" multiple onChange={(event) => { const next = Array.from(event.target.files ?? []); setAttachments((current) => [...current, ...next]); event.target.value = ""; }} ref={fileInputRef} type="file" />
           {!onSendToEhr && <button aria-label="Attach files" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-[0.6]" disabled={recordingPhase === "recording"} onClick={() => fileInputRef.current?.click()} type="button"><Paperclip className="size-[18px]" /></button>}
           <button aria-label="Select template" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary)] disabled:opacity-[0.6]" disabled={recordingPhase === "recording"} onClick={() => setTemplatePickerOpen(true)} type="button"><Plus className="size-[18px]" /></button>
-          <textarea aria-label="Message ShiftNote" autoComplete="off" className={cn("order-first max-h-32 min-h-10 w-full min-w-0 flex-none basis-full resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-sm leading-5 outline-none placeholder:text-[var(--muted-foreground)]", workspace && "max-h-24 min-h-8 py-1.5")} onChange={(event) => { setInput(event.target.value); event.currentTarget.style.height = "0px"; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, workspace ? 96 : 128)}px`; }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={recordingPhase === "recording" ? "Recording…" : recordingPhase === "transcribing" ? "Transcribing…" : "Describe the clinical facts…"} rows={1} value={input} />
+          <textarea aria-label="Message ShiftNote" autoComplete="off" className={cn("order-first max-h-32 min-h-10 w-full min-w-0 flex-none basis-full resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-sm leading-5 outline-none placeholder:text-[var(--muted-foreground)]", workspace && "max-h-24 min-h-8 py-1.5")} onChange={(event) => { setInput(event.target.value); product.welcomeAnimation?.complete(); event.currentTarget.style.height = "0px"; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, workspace ? 96 : 128)}px`; }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={recordingPhase === "recording" ? "Recording…" : recordingPhase === "transcribing" ? "Transcribing…" : "Describe the clinical facts…"} rows={1} value={input} />
           {recordingPhase === "idle" && (speech.isSupported ? <button aria-label="Start voice input" className="grid size-10 shrink-0 place-items-center rounded-xl text-[var(--muted-foreground)] transition hover:bg-[var(--muted)]" onClick={startRecording} type="button"><Mic className="size-[18px]" /></button> : <span className="grid size-10 place-items-center text-[var(--muted-foreground)]" title="Voice input is not supported in this browser"><Mic className="size-[18px] opacity-60" /></span>)}
           <button aria-label="Send message" className="ml-auto grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--primary)] text-white disabled:opacity-[0.65]" disabled={!canSend} type="submit"><Send className="size-4" /></button>
         </form>
