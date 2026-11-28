@@ -1,7 +1,7 @@
 // Isolated UI regression with test-only API fixtures. --production exercises real demo AI with fictional input.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { default as worker } from '../dist/server/index.js';
@@ -41,6 +41,7 @@ try {
     if(url.pathname.startsWith('/api/')){requests.push(url.pathname);return route.abort();}return route.continue();
   });
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  const openNavigation=async()=>{const button=page.getByLabel('Open navigation');if(await button.isVisible())await button.click();};
   await page.addInitScript(()=>{
     window.welcomeSamples=[];
     new MutationObserver(()=>{
@@ -66,7 +67,7 @@ try {
   for(const value of samples)assert.ok(firstGreeting.startsWith(value),'Animation must preserve exact message content');
   await expect(page.getByText('Documentation actions',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Attach files')).toHaveCount(0);
-  await page.getByLabel('Open navigation').click();
+  await openNavigation();
   const nav=page.locator('nav');assert.deepEqual(await nav.getByRole('button').allTextContents(),['AI Copilot','Modes','Templates','History']);
   await page.getByRole('button',{name:'Dark mode',exact:true}).click();
   await expect(page.locator('[data-clinician-mode]')).toHaveAttribute('data-theme','dark');
@@ -76,7 +77,7 @@ try {
   await nav.getByRole('button',{name:'Modes',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Choose Mode'})).toBeVisible();
   await page.getByRole('button',{name:'Nurse',exact:true}).click();
-  await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'Templates',exact:true}).click();
+  await openNavigation();await page.getByRole('button',{name:'Templates',exact:true}).click();
   await page.getByRole('button',{name:'Pain Assessment',exact:true}).click();
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's create your pain assessment.");
   await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional patient: right knee pain 6/10 at 14:00. Repositioned. Pain 3/10 at 14:30. Document only these facts.');
@@ -100,7 +101,7 @@ try {
   await page.getByRole('button',{name:'Admission Report',exact:true}).click();
   await expect(welcome).toContainText("Let's create your pain assessment.");
   assert.equal(await welcome.locator('..').textContent(),responseText,'Selecting another template must not reset an active conversation');
-  await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
+  await openNavigation();await page.getByRole('button',{name:'History',exact:true}).click();
   await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(1);
   await expect(page.locator('[data-conversation-welcome]')).toHaveCount(0);
   await page.getByRole('button',{name:'Open / Edit',exact:true}).first().click();
@@ -119,17 +120,35 @@ try {
   await historyActions.getByRole('button',{name:'Duplicate',exact:true}).click();
   await historyActions.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(1);
-  await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
-  for(const [width,height] of [[375,667],[420,800],[1280,900]]){
+  await openNavigation();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
+  const composer=page.getByRole('textbox',{name:'Message ShiftNote'});
+  await composer.fill('Unsent fictional draft retained through resizing.');
+  const originalComposer=await composer.elementHandle();
+  const sessionCount=demoCalls.filter(path=>path.endsWith('/session')).length;
+  for(const [width,height] of [[1920,1080],[1440,900],[1024,768],[768,800],[600,800],[400,800],[320,667]]){
     await page.setViewportSize({width,height});await expect(page.getByLabel('Send message',{exact:true})).toBeInViewport();
+    await expect(composer).toHaveValue('Unsent fictional draft retained through resizing.');
+    assert.equal(await originalComposer.evaluate(node=>node===document.querySelector('textarea[aria-label="Message ShiftNote"]')),true,'Resize must not remount composer');
+    await expect(page.locator('[data-enterprise-sidebar]')).toBeVisible({visible:width>=1024});
+    await expect(page.getByLabel('Open navigation')).toBeVisible({visible:width<1024});
+    if(width>=1024){assert.equal(await page.locator('[data-enterprise-sidebar]').evaluate(node=>node.getBoundingClientRect().width),256);await expect(page.locator('[data-enterprise-brand]')).toBeVisible();}
+    await expect(page.getByLabel('Open ShiftNote assistant')).toHaveCount(0);
+    for(const label of ['Dashboard','Favorites','Settings'])await expect(nav.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+    await expect(page.getByText('Current Template:',{exact:true}).locator('..')).toContainText('Admission Report');
+    await expect(page.getByRole('button',{name:'Send to EHR',exact:true})).toBeVisible();
     const dimensions=await page.evaluate(()=>({height:innerHeight,scroll:document.documentElement.scrollHeight,width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
     assert.ok(dimensions.scroll<=dimensions.height+1);assert.ok(dimensions.scrollWidth<=dimensions.width+1);
   }
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's create your pain assessment.");
   const labels=await page.getByText('AI Copilot',{exact:true}).evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>({size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight})));
-  assert.ok(labels.some(s=>s.size==='18px'&&s.weight==='500'));
+  assert.ok(labels.some(s=>s.size==='14px'&&s.weight==='500'));
   const modeLabel=page.locator('span').filter({hasText:/^Nurse$/});
-  assert.equal(await modeLabel.evaluate(node=>getComputedStyle(node).fontSize),'18px');
+  assert.equal(await modeLabel.evaluate(node=>getComputedStyle(node).fontSize),'14px');
+  assert.equal(demoCalls.filter(path=>path.endsWith('/session')).length,sessionCount,'Resize cannot replay entry or create a new session');
+  await mkdir('outputs',{recursive:true});
+  await page.screenshot({path:'outputs/enterprise-responsive-compact.png'});
+  await composer.fill('');await page.setViewportSize({width:1280,height:900});
+  await page.screenshot({path:'outputs/enterprise-responsive-desktop.png'});
   const beforeNew=demoCalls.length;
   await page.getByRole('button',{name:'New Conversation',exact:true}).click();
   await expect(welcome).toHaveCount(1);await expect(welcome).toContainText("Let's prepare your admission report.");
@@ -137,6 +156,7 @@ try {
   await page.getByLabel('Start voice input').click();await expect(page.getByRole('button',{name:'Stop',exact:true})).toBeVisible();
   assert.equal(await welcome.textContent(),"Let's prepare your admission report. Describe the patient's condition and relevant clinical findings by speaking or typing.",'Starting recording completes the starter');
   await expect(page.getByText(liveAi?'00:06':'00:01',{exact:true})).toBeVisible({timeout:10000});
+  for(const width of [320,1440,600]){await page.setViewportSize({width,height:800});await expect(page.getByRole('button',{name:'Stop',exact:true})).toBeVisible();}
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.getByRole('button',{name:'Preview',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Stop',exact:true}).click();
   const transcriptResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/transcribe'),{timeout:60000});
@@ -148,6 +168,7 @@ try {
   for(const operation of ['session','chat','update','transcribe'])assert.ok(demoCalls.some(p=>p.endsWith('/'+operation)));
   assert.deepEqual(errors,[]);
   if(!liveAi){
+    await page.setViewportSize({width:1280,height:900});
     await page.route('**/api/enterprise/clinician-demo/session',route=>route.fulfill({status:503,json:{error:'Unavailable'}}));
     await page.reload();await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
     await page.route('**/api/enterprise/clinician-demo/session',async route=>{await new Promise(resolve=>setTimeout(resolve,3500));await route.fulfill({json:{expiresAt:new Date(Date.now()+3600000).toISOString()}});});
@@ -161,13 +182,36 @@ try {
     assert.equal(await welcome.textContent(),shortGreeting,'Reduced motion shows the full message immediately');
     await page.emulateMedia({reducedMotion:'no-preference'});
     assert.equal(await welcome.textContent(),shortGreeting,'Disabling reduced motion must not replay a completed greeting');
-    await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'History',exact:true}).click();
-    await page.getByLabel('Open navigation').click();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
+    await openNavigation();await page.getByRole('button',{name:'History',exact:true}).click();
+    await openNavigation();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
     assert.equal(await welcome.textContent(),shortGreeting,'Returning from History must not replay a completed greeting');
     await page.getByRole('button',{name:'New Conversation',exact:true}).click();
     assert.notEqual(await welcome.textContent(),shortGreeting,'A new conversation animates even when the starter text is unchanged');
     await page.getByRole('textbox',{name:'Message ShiftNote'}).fill('Fictional facts');
     assert.equal(await welcome.textContent(),shortGreeting);
+    const host=await context.newPage();host.on('pageerror',error=>errors.push(error.message));await host.setViewportSize({width:1920,height:1000});
+    await host.route(origin+'/__responsive-test-host',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><iframe title="Embedded workspace" src="'+origin+'/enterprise/clinician/demo" style="width:600px;height:800px;border:0"></iframe></body></html>'}));
+    await host.goto(origin+'/__responsive-test-host');
+    const frame=host.frameLocator('iframe');
+    const embeddedComposer=frame.getByRole('textbox',{name:'Message ShiftNote'});
+    await expect(embeddedComposer).toBeVisible();await embeddedComposer.fill('Fictional iframe draft');
+    const embeddedNode=await embeddedComposer.elementHandle();
+    for(const width of [600,1024,400,1440,320,1920,768]){
+      await host.locator('iframe').evaluate((node,width)=>{node.style.width=width+'px';},width);
+      await expect(frame.getByLabel('Open navigation')).toBeVisible({visible:width<1024});
+      await expect(frame.locator('[data-enterprise-sidebar]')).toBeVisible({visible:width>=1024});
+      await expect(embeddedComposer).toHaveValue('Fictional iframe draft');
+      assert.equal(await embeddedNode.evaluate(node=>node===document.querySelector('textarea[aria-label="Message ShiftNote"]')),true);
+      const dimensions=await embeddedComposer.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
+      assert.ok(dimensions.scroll<=dimensions.width+1);
+    }
+    await host.locator('iframe').evaluate(node=>{node.style.width='1440px';});
+    await frame.locator('[data-clinician-mode]').evaluate(node=>{node.style.width='600px';});
+    await expect(frame.getByLabel('Open navigation')).toBeVisible();
+    await frame.locator('[data-clinician-mode]').evaluate(node=>{node.style.removeProperty('width');});
+    await expect(frame.getByLabel('Open navigation')).not.toBeVisible();
+    await host.close();
   }
-  console.log('PASS: transition, demo CTA, sidebar, themes, templates, actions, history, duplicate/delete, compact layouts, and shared voice pipeline. Only isolated demo API requests.');
+  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+  console.log('PASS: transition, demo CTA, themes, actions, history, voice, all seven widths, persistent drafts/recording, and iframe/container resizing. Only isolated demo API requests.');
 } finally {await browser?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));}

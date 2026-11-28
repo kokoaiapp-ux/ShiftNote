@@ -7,6 +7,7 @@ import { ProductContext } from '../components/product/ProductProvider';
 import { getMode, getTemplate, CUSTOM_TEMPLATE_ID } from '../lib/product-data';
 import { VoiceRequestContext } from '../components/product/VoiceRequestProvider';
 import { FIRST_CONVERSATION_WELCOME } from '../lib/conversation-welcome';
+import { PipShell } from '../components/floating-assistant/PipShell';
 
 test('shared Copilot retains Professional Favorite/attachment defaults; only explicit Enterprise option changes actions',()=>{
   const noop=()=>{},unused=async()=>'';
@@ -25,6 +26,13 @@ test('shared Copilot retains Professional Favorite/attachment defaults; only exp
   assert.equal(professional.match(/<header[^>]*>/)?.[0],enterprise.match(/<header[^>]*>/)?.[0]);
   assert.equal(professional.match(/<form[^>]*>/)?.[0],enterprise.match(/<form[^>]*>/)?.[0]);
   assert.equal(professional.match(/<textarea[^>]*>/)?.[0],enterprise.match(/<textarea[^>]*>/)?.[0]);
+  const renderShell=(enterprise:boolean)=>renderToStaticMarkup(<ProductContext.Provider value={value}><PipShell {...(enterprise?{enterprise:{themeSwitch:<button>Dark mode</button>,sendToEhr:()=>{}}}:{})}><p>Shared chat</p></PipShell></ProductContext.Provider>);
+  const professionalShell=renderShell(false),enterpriseShell=renderShell(true);
+  assert.doesNotMatch(professionalShell,/data-enterprise-|<aside/);
+  assert.match(professionalShell,/truncate font-medium text-xs/);assert.match(professionalShell,/text-\[10px\]/);
+  assert.match(enterpriseShell,/data-enterprise-shell/);assert.match(enterpriseShell,/data-enterprise-sidebar/);
+  assert.match(enterpriseShell,/truncate font-medium text-sm/);
+  assert.doesNotMatch(enterpriseShell,/>Dashboard<|>Favorites<|>Settings<|Open ShiftNote assistant/);
   for(const enterprise of [false,true])for(const floating of [false,true]){
     const greeting=renderToStaticMarkup(<ProductContext.Provider value={{...value,welcomeMessage:FIRST_CONVERSATION_WELCOME}}><VoiceRequestContext.Provider value={async()=>Response.json({})}><ChatInterface floating={floating} messages={[]} status="ready" onSend={()=>{}} {...(enterprise?{onSendToEhr:()=>{}}:{})}/></VoiceRequestContext.Provider></ProductContext.Provider>);
     assert.equal((greeting.match(/data-conversation-welcome/g)||[]).length,1);

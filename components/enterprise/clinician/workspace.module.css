@@ -5,7 +5,7 @@
   --primary-readable: var(--primary); --primary-soft: color-mix(in srgb, var(--primary) 13%, var(--card));
   color: var(--foreground); background: var(--background); color-scheme: light;
 }
-.workspace { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.workspace { display: flex; flex: 1; min-height: 0; min-width: 0; flex-direction: column; overflow: hidden; container: clinician / inline-size; }
 .workspace[data-theme='dark'] {
   --background: #101513; --foreground: #edf3f0; --card: #161d1a; --sidebar: #121815;
   --muted: #202925; --muted-foreground: #95a69f; --border: #29342f;
@@ -15,4 +15,37 @@
 .transition { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; text-align: center; }
 @media (prefers-color-scheme: dark) {
   .transition { --background: #101513; --foreground: #edf3f0; --card: #161d1a; --muted-foreground: #95a69f; color-scheme: dark; }
+}
+
+/* Same mounted shell/chat at every width. Scope all overrides to Enterprise. */
+.workspace :global([data-enterprise-sidebar][data-drawer-open='false']),
+.workspace :global([data-enterprise-brand]) { display: none; }
+
+/* Professional's lg breakpoint, measured against the workspace, not its host. */
+@container clinician (min-width: 1024px) {
+  .workspace :global([data-enterprise-sidebar]),
+  .workspace :global([data-enterprise-sidebar][data-drawer-open='false']) {
+    position: static; display: flex; flex-direction: column;
+    flex-shrink: 0; width: 16rem; height: 100%; padding: 1.25rem 1rem;
+    box-shadow: none;
+  }
+  .workspace :global([data-enterprise-brand]) { display: flex; }
+  .workspace :global([data-enterprise-drawer-heading]),
+  .workspace :global([data-enterprise-navigation]) { display: none; }
+  .workspace :global([data-enterprise-sidebar] nav) { margin-top: 2.25rem; }
+  .workspace :global([data-enterprise-sidebar] nav button) { font-size: .875rem; line-height: 1.25rem; transition: color .15s, background-color .15s; }
+  .workspace :global([data-enterprise-sidebar] nav button:hover) { color: var(--foreground); }
+  .workspace :global([data-enterprise-sidebar] nav svg) { width: 1.125rem; height: 1.125rem; }
+  .workspace :global([data-enterprise-theme]) { position: static; margin-top: auto; }
+  .workspace :global([data-enterprise-content]) { padding: 1.25rem; }
+  .workspace :global([data-enterprise-chat]) {
+    width: 100%; max-width: 1400px; margin-inline: auto; overflow: hidden;
+    border: 1px solid var(--border); border-radius: 1rem; box-shadow: var(--shadow-card);
+  }
+  /* Match the existing Professional workspace composer, without adding its PIP. */
+  .workspace :global([data-enterprise-composer]) { padding: .75rem .75rem 3rem; }
+  .workspace :global([data-enterprise-composer] select) { padding-block: .375rem; }
+  .workspace :global([data-enterprise-composer] form) { border-radius: .75rem; padding: .375rem; }
+  .workspace :global([data-enterprise-composer] textarea[aria-label='Message ShiftNote']) { min-height: 2rem; max-height: 6rem; padding-block: .375rem; }
+  .workspace :global([data-enterprise-composer] > p) { margin-top: .375rem; }
 }
