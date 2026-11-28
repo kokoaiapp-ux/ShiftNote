@@ -1,4 +1,5 @@
 "use client";
+import { EhrSendButton } from '@/components/enterprise/clinician/EhrSubmission';
 
 import type { UIMessage } from "ai";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -298,7 +299,7 @@ export function ChatInterface({ messages, status, error, onSend, onClose, onNewC
                   <ActionButton active={actionSuccess === "edit"} icon={Pencil} label="Edit" successLabel="Changes Saved" onClick={() => { setInput(`Revise this ${product.template.name}: `); showSuccess("edit"); }} />
                   <ActionButton active={actionSuccess === "regenerate"} icon={RefreshCw} label="Regenerate" successLabel="Regenerating" onClick={() => { product.regenerate(); showSuccess("regenerate"); }} />
                   <ActionButton active={actionSuccess === "summarize"} icon={AlignLeft} label="Summarize" successLabel="Summarizing" onClick={() => { onSend("Rewrite the generated documentation as one concise continuous professional note with no paragraph breaks or unnecessary repetition. Preserve all important clinical information, chronology, professional terminology, and medical accuracy."); showSuccess("summarize"); }} />
-                  {onSendToEhr && <Button size="sm" onClick={() => onSendToEhr(latestText,product.documentationId)}><Send className="size-3.5" />Send to EHR</Button>}
+                  {onSendToEhr && <EhrSendButton id={product.documentationId} text={latestText} disabled={isGenerating} onClick={() => onSendToEhr(latestText,product.documentationId)} />}
                 </div>
               </div>
             )}

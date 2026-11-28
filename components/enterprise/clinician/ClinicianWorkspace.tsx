@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
-import { Moon, Sparkles, Sun, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Moon, Sparkles, Sun } from 'lucide-react';
 import { PipShell } from '@/components/floating-assistant/PipShell';
 import { ChatInterface } from '@/components/floating-assistant/ChatInterface';
 import { useProduct } from '@/components/product/ProductProvider';
-import { StatusMessage } from '@/components/ui/status-message';
 import { Button } from '@/components/ui/button';
-import { WorkspaceProvider } from './WorkspaceProvider';
-import { emptyClinicianWorkspace, unavailableEhrSend, type ClinicianWorkspaceData } from '@/lib/enterprise/clinician-workspace';
+import { WorkspaceProvider, useWorkspaceSubmission } from './WorkspaceProvider';
+import { EhrSubmissionProvider, useEhrSubmission } from './EhrSubmission';
+import { emptyClinicianWorkspace, type ClinicianWorkspaceData } from '@/lib/enterprise/clinician-workspace';
 import styles from './workspace.module.css';
 
 type Loaded={workspace:ClinicianWorkspaceData;revision?:string;expiresAt?:string};
@@ -29,27 +29,18 @@ export function ClinicianWorkspace({demo=false}:{demo?:boolean}) {
   return <div className={styles.container}><WorkspaceProvider demo={demo} initial={loaded.workspace} revision={loaded.revision} expiresAt={loaded.expiresAt}><Workspace demo={demo} /></WorkspaceProvider></div>;
 }
 function Workspace({demo}:{demo:boolean}) {
-  const product=useProduct(),[ehrMessage,setEhrMessage]=useState<string|null>(null);
-  const sending=useRef(false);
+  const product=useProduct(),submission=useWorkspaceSubmission();
   const [systemDark,setSystemDark]=useState(false);
   useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)');const update=()=>setSystemDark(media.matches);queueMicrotask(update);media.addEventListener('change',update);return()=>media.removeEventListener('change',update);},[]);
   const dark=product.theme==='dark'||(product.theme==='system'&&systemDark);
-  const sendToEhr=async(preview:string,noteId?:string)=>{
-    if(sending.current||!preview.trim())return;
-    sending.current=true;
-    try{
-      if(!window.confirm('I have reviewed this documentation. Save the approved note to History? EHR delivery is not enabled yet.'))return;
-      if(!product.saveReviewedDocumentation)throw new Error('Documentation cannot be saved.');
-      await product.saveReviewedDocumentation(noteId,preview);
-      setEhrMessage(unavailableEhrSend(demo).message);
-    }catch{setEhrMessage('Unable to confirm the History save. Your documentation remains in the workspace. Retry saving before closing. Nothing was sent to the EHR.');}
-    finally{sending.current=false;}
-  };
   return <div className={`${styles.workspace} ${dark?'dark':''}`} data-theme={dark?'dark':'light'} data-clinician-mode={demo?'demo':'live'}>
     {demo&&<p className="shrink-0 border-b border-[var(--border)] bg-[var(--card)] px-3 py-1 text-[10px] text-[var(--muted-foreground)]">Demo only · Enter fictional clinical information only · AI processes your text and recordings · Nothing is sent to an EHR</p>}
-    {ehrMessage&&<StatusMessage variant="info">{ehrMessage}<button aria-label="Dismiss EHR message" className="ml-3" onClick={()=>setEhrMessage(null)}><X className="size-3" /></button></StatusMessage>}
-    <div className="min-h-0 flex-1"><PipShell enterprise={{sendToEhr,themeSwitch:<Button className="w-full" variant="outline" size="sm" onClick={()=>product.setTheme(dark?'light':'dark')}>{dark?<Sun className="size-4" />:<Moon className="size-4" />}{dark?'Light mode':'Dark mode'}</Button>}}>
-      <ChatInterface messages={product.messages} status={product.status} error={product.error} onSend={product.sendMessage} onNewConversation={()=>product.clearChat(false)} onSendToEhr={sendToEhr} floating />
-    </PipShell></div>
+    <EhrSubmissionProvider notes={product.history} prepare={submission.prepare} submit={submission.submit}><WorkspaceChat dark={dark} /></EhrSubmissionProvider>
   </div>;
+}
+function WorkspaceChat({dark}:{dark:boolean}){
+  const product=useProduct(),sendToEhr=useEhrSubmission()!.open;
+  return <div className="min-h-0 flex-1"><PipShell enterprise={{sendToEhr,themeSwitch:<Button className="w-full" variant="outline" size="sm" onClick={()=>product.setTheme(dark?'light':'dark')}>{dark?<Sun className="size-4" />:<Moon className="size-4" />}{dark?'Light mode':'Dark mode'}</Button>}}>
+      <ChatInterface messages={product.messages} status={product.status} error={product.error} onSend={product.sendMessage} onNewConversation={()=>product.clearChat(false)} onSendToEhr={sendToEhr} floating />
+    </PipShell></div>;
 }

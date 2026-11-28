@@ -4,11 +4,6 @@ import { CUSTOM_TEMPLATE_ID, modes, type CustomTemplate } from '@/lib/product-da
 
 export type ClinicianWorkspaceData = { modeId: string; templateId: string; messages: UIMessage[]; history: SavedNote[]; customTemplates: CustomTemplate[]; documentationId?:string };
 export const emptyClinicianWorkspace = (): ClinicianWorkspaceData => ({modeId:'nurse',templateId:CUSTOM_TEMPLATE_ID,messages:[],history:[],customTemplates:[]});
-export type EhrSendResult = { sent: false; message: string };
-// No vendor transport exists in this milestone. Never claim that a note was sent.
-export function unavailableEhrSend(demo: boolean): EhrSendResult {
-  return {sent:false,message:demo?'EHR connection required to send documentation.':'Sending documentation to the EHR is not enabled yet.'};
-}
 function record(value:unknown):Record<string,unknown> { if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid workspace data.');return value as Record<string,unknown>; }
 function text(value:unknown,max=24000):string { if(typeof value!=='string'||value.length>max)throw new Error('Invalid workspace data.');return value; }
 function list(value:unknown,max:number):unknown[] { if(!Array.isArray(value)||value.length>max)throw new Error('Workspace capacity exceeded.');return value; }

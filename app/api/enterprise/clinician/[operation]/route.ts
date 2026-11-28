@@ -5,6 +5,7 @@ import { generateDocumentation } from '@/lib/server/documentation/generateDocume
 import { updateDocumentation } from '@/lib/server/documentation/updateDocumentation';
 import { transcribeDocumentation } from '@/lib/server/documentation/transcribeDocumentation';
 import { parseClinicianWorkspace } from '@/lib/enterprise/clinician-workspace';
+import { ehrService } from '@/lib/server/ehr/service';
 export const runtime='nodejs';
 export const maxDuration=60;
 type Context={params:Promise<{operation:string}>};
@@ -22,7 +23,13 @@ export async function POST(request:Request,context:Context) {
   try {
     checkOrigin(request);
     const {operation}=await context.params;
-    if(!['state','chat','update','transcribe'].includes(operation))return json({error:'Not found.'},404);
+    if(!['state','chat','update','transcribe','ehr-prepare','ehr-submit'].includes(operation))return json({error:'Not found.'},404);
+    if(operation==='ehr-prepare'||operation==='ehr-submit'){
+      const service=await ehrService(request);
+      await limit(request,'clinician:'+operation,30);
+      const body=await boundedJson(request);
+      return json(operation==='ehr-prepare'?await service.prepare(body.documentId,body.text):await service.submit(body.ticket as string,body.approved===true));
+    }
     if(operation==='state'){
       await requireClinician(request);
       const body=await boundedJson(request);

@@ -11,8 +11,8 @@ test('real workspace cannot be opened with an admin, demo query, or absent SMART
   for(const path of ['/enterprise/clinician/workspace','/enterprise/clinician/workspace?demo=true']){const response=await request(path);assert.equal(response.status,307);assert.match(response.headers.get('location'),/\/fhir\/error$/);}
   const response=await request('/api/enterprise/clinician/state?demo=true');assert.equal(response.status,401);assert.match(response.headers.get('cache-control'),/no-store/);
 });
-test('new AI, voice and state endpoints reject missing SMART sessions and cross-origin mutations',async()=>{
-  for(const operation of ['chat','update','transcribe','state']){
+test('AI, voice, state and submission endpoints reject missing SMART sessions and cross-origin mutations',async()=>{
+  for(const operation of ['chat','update','transcribe','state','ehr-prepare','ehr-submit']){
     const path='/api/enterprise/clinician/'+operation;
     const denied=await request(path,{method:'POST',headers:{origin:'https://attacker.example','Content-Type':'application/json'},body:'{}'});assert.equal(denied.status,403);
     const unauthenticated=await request(path,{method:'POST',headers:{origin:'https://www.shiftnote.care','Content-Type':'application/json'},body:JSON.stringify({demo:true,organizationId:'foreign'})});assert.equal(unauthenticated.status,401);
@@ -20,4 +20,7 @@ test('new AI, voice and state endpoints reject missing SMART sessions and cross-
 });
 test('no public EHR write-back endpoint is exposed',async()=>{
   const response=await request('/api/enterprise/clinician/send-to-ehr',{method:'POST',headers:{origin:'https://www.shiftnote.care'}});assert.equal(response.status,404);
+  for(const operation of ['ehr-prepare','ehr-submit']){
+    const response=await request('/api/enterprise/clinician-demo/'+operation,{method:'POST',headers:{origin:'https://www.shiftnote.care','Content-Type':'application/json'},body:'{}'});assert.equal(response.status,404);
+  }
 });

@@ -49,7 +49,17 @@ try {
       if(text&&window.welcomeSamples.at(-1)!==text)window.welcomeSamples.push(text);
     }).observe(document,{childList:true,subtree:true,characterData:true});
   });
-  let confirmations=0;page.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');confirmations++;await dialog.accept();});
+  page.on('dialog',async dialog=>{await dialog.dismiss();throw new Error('Native confirmation dialogs must not be used.');});
+  const demoSent='Demo: Documentation submission simulated successfully. Nothing was sent to an EHR.';
+  const confirmSend=async()=>{
+    const confirmation=page.getByRole('dialog',{name:'Send to EHR',exact:true});
+    await expect(confirmation).toBeVisible();await expect(confirmation).toContainText('Fictional patient DEMO-001');
+    await confirmation.getByRole('button',{name:'Confirm & Send',exact:true}).click();
+    await expect(confirmation.getByRole('button',{name:'Sending to EHR…',exact:true})).toBeDisabled();
+    await expect(page.getByText(demoSent,{exact:true})).toBeVisible();await expect(confirmation).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Demo: Sent',exact:true})).toBeDisabled();
+    await page.getByLabel('Dismiss EHR message').click();
+  };
   page.on('response',response=>{if(response.url().includes('/api/enterprise/clinician-demo/'))console.log('Demo API:',new URL(response.url()).pathname.split('/').at(-1),response.status());});
   await page.goto(origin+'/enterprise');
   const started=Date.now();
@@ -88,8 +98,18 @@ try {
   assert.deepEqual(await actions.getByRole('button').allTextContents(),['Copy','Save','Template','Edit','Regenerate','Summarize','Send to EHR']);
   for(let i=0;i<3;i++)await actions.getByRole('button',{name:/^Save(d)?$/}).click();
   await expect(actions.getByRole('button',{name:'Saved',exact:true})).toBeVisible();
-  await actions.getByRole('button',{name:'Send to EHR',exact:true}).click();await expect(page.getByText('EHR connection required to send documentation.',{exact:true})).toBeVisible();await page.getByLabel('Dismiss EHR message').click();
-  await actions.getByRole('button',{name:/^Save(d)?$/}).click();assert.equal(confirmations,1);
+  await actions.getByRole('button',{name:'Send to EHR',exact:true}).click();
+  for(const width of [320,600,1024,1440]){
+    await page.setViewportSize({width,height:800});
+    await expect(page.getByRole('dialog',{name:'Send to EHR'})).toBeInViewport();
+    await expect(page.getByRole('dialog').getByRole('button',{name:'Confirm & Send',exact:true})).toBeInViewport();
+  }
+  await page.setViewportSize({width:420,height:800});
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(page.getByText(demoSent,{exact:true})).toHaveCount(0);
+  await expect(actions.getByRole('button',{name:'Send to EHR',exact:true})).toBeEnabled();
+  await actions.getByRole('button',{name:'Send to EHR',exact:true}).click();await confirmSend();
+  await actions.getByRole('button',{name:/^Save(d)?$/}).click();
   const regenerateResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/chat'),{timeout:60000});
   await actions.getByRole('button',{name:'Regenerate',exact:true}).click();await (await regenerateResponse).finished();
   await expect(actions.getByRole('button',{name:'Regenerate',exact:true})).toBeEnabled({timeout:60000});
@@ -106,7 +126,7 @@ try {
   await expect(page.locator('[data-conversation-welcome]')).toHaveCount(0);
   await page.getByRole('button',{name:'Open / Edit',exact:true}).first().click();
   const historyActions=page.getByRole('button',{name:'Delete',exact:true}).locator('..');
-  assert.deepEqual(await historyActions.getByRole('button').allTextContents(),['Copy','Save','Summarize','Duplicate','Delete','Send to EHR']);
+  assert.deepEqual(await historyActions.getByRole('button').allTextContents(),['Copy','Save','Summarize','Duplicate','Delete','Demo: Sent']);
   await expect(page.getByText('Attach',{exact:true})).toHaveCount(0);
   const historyResponse=page.waitForResponse(r=>r.url().endsWith('/clinician-demo/update'),{timeout:60000});
   await historyActions.getByRole('button',{name:'Summarize',exact:true}).click();
@@ -114,12 +134,20 @@ try {
   await expect(page.locator('textarea').first()).toHaveValue(summaryText,{timeout:60000});
   await page.locator('textarea').first().fill(summaryText+' Fictional reassessment completed.');
   await historyActions.getByRole('button',{name:'Save',exact:true}).click();
-  await historyActions.getByRole('button',{name:'Send to EHR',exact:true}).click();
-  await expect(page.getByText('EHR connection required to send documentation.',{exact:true})).toBeVisible();
-  await page.getByLabel('Dismiss EHR message').click();assert.equal(confirmations,2);
+  await expect(historyActions.getByRole('button',{name:'Demo: Sent',exact:true})).toBeDisabled();
+  await expect(page.getByText('Edited locally since submission; EHR version unchanged.',{exact:true})).toBeVisible();
   await historyActions.getByRole('button',{name:'Duplicate',exact:true}).click();
   await historyActions.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Open / Edit',exact:true})).toHaveCount(1);
+  await page.getByRole('button',{name:'Open / Edit',exact:true}).click();
+  await openNavigation();await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+  // Selecting History closes the compact drawer without changing the active note.
+  await page.getByRole('navigation').getByRole('button',{name:'History',exact:true}).click();
+  const latestEdit='Fictional patient died today at 17:00. Fictional clinician notified.';
+  await page.locator('textarea').first().fill(latestEdit);
+  await page.getByRole('button',{name:'Send to EHR',exact:true}).click();await confirmSend();
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.locator('textarea').first()).toHaveValue(latestEdit);
   await openNavigation();await page.getByRole('button',{name:'AI Copilot',exact:true}).click();
   const composer=page.getByRole('textbox',{name:'Message ShiftNote'});
   await composer.fill('Unsent fictional draft retained through resizing.');

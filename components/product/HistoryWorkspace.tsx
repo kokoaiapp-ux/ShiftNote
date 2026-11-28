@@ -1,6 +1,7 @@
 "use client";
+import { EhrSendButton } from '@/components/enterprise/clinician/EhrSubmission';
 
-import { AlignLeft, Check, Copy, CopyPlus, FilePlus2, Save, Send, Sparkles, Star, Trash2, X } from "lucide-react";
+import { AlignLeft, Check, Copy, CopyPlus, FilePlus2, Save, Sparkles, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useProduct, type SavedNote, type StoredAttachment } from "./ProductProvider";
 import { Button } from "@/components/ui/button";
@@ -155,7 +156,7 @@ export function HistoryWorkspace({ noteId, compact = false, onDeleted, onSendToE
           <Button disabled={product.historyReadOnly} onClick={() => product.duplicateHistory ? product.duplicateHistory(note.id,draft) : product.saveToHistory({ ...note, id: crypto.randomUUID(), title: `${note.title} copy`, preview: draft, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="sm" variant="ghost"><CopyPlus className="size-3.5" />Duplicate</Button>
           {!onSendToEhr && <label className={product.historyReadOnly ? "hidden" : "inline-flex h-9 cursor-pointer items-center rounded-lg px-3 text-xs font-medium hover:bg-[var(--muted)]"}>Attach<input accept=".pdf,.doc,.docx,.txt,image/*" className="hidden" multiple onChange={(event) => { void addAttachments(event.target.files); event.target.value = ""; }} type="file" /></label>}
           <Button disabled={product.historyReadOnly} onClick={() => { product.deleteHistory(note.id); onDeleted?.(); }} size="sm" variant="ghost"><Trash2 className="size-3.5" />Delete</Button>
-          {onSendToEhr && <Button disabled={product.historyReadOnly} onClick={() => {flushPending();onSendToEhr(draft,note.id);}} size="sm"><Send className="size-3.5" />Send to EHR</Button>}
+          {onSendToEhr && <EhrSendButton id={note.id} text={draft} disabled={product.historyReadOnly} onClick={() => {flushPending();onSendToEhr(draft,note.id);}} />}
         </div>
       </section>
 

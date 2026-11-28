@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { emptyClinicianWorkspace, parseClinicianWorkspace, unavailableEhrSend } from '../lib/enterprise/clinician-workspace';
+import { emptyClinicianWorkspace, parseClinicianWorkspace } from '../lib/enterprise/clinician-workspace';
 import { seal, unseal } from '../lib/server/smart/crypto';
 
 test('workspace serializer strips credentials and tenant selectors and allows text-only messages',()=>{
@@ -24,10 +24,6 @@ test('workspace survives encrypted roundtrip without changing SMART credentials 
   assert.deepEqual(restored.tokens,original.tokens);assert.deepEqual(restored.identity,original.identity);
   assert.equal(parseClinicianWorkspace(restored.workspace).history[0].preview,'Synthetic note');
   assert.throws(()=>unseal(encrypted,key,'session:synthetic:organization-b'));
-});
-test('EHR action is an explicit unavailable result in both demo and live mode',()=>{
-  assert.deepEqual(unavailableEhrSend(true),{sent:false,message:'EHR connection required to send documentation.'});
-  assert.equal(unavailableEhrSend(false).sent,false);
 });
 test('Professional AI algorithms, prompts, models and authorization wrappers remain identical after extraction',()=>{
   for(const [path,name] of [['app/api/chat/route.ts','generateDocumentation'],['app/api/chat/update/route.ts','updateDocumentation'],['app/api/transcribe/route.ts','transcribeDocumentation']]){
