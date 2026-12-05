@@ -14,5 +14,14 @@ test('external callback destinations cannot redirect off origin', async () => {
   }
 });
 test('recovery request and reset pages render without authenticated access', async()=>{
-  for(const path of ['/forgot-password','/update-password']) assert.equal((await request(path)).status,200);
+  for(const path of ['/forgot-password','/reset-password','/update-password']) {
+    const response=await request(path);assert.equal(response.status,200);
+    const html=await response.text();
+    assert.doesNotMatch(html,/Open ShiftNote assistant|Active workspace|Current mode|Current template/);
+  }
+});
+test('password reset rejects cross-origin submissions',async()=>{
+ const response=await worker.fetch(new Request('http://localhost:3000/api/auth/reset-password',{method:'POST',headers:{origin:'https://evil.invalid','content-type':'application/json'},body:'{}'}),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
+ assert.equal(response.status,403);
+ assert.match(response.headers.get('cache-control'),/no-store/);
 });
