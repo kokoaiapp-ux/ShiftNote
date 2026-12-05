@@ -1,9 +1,11 @@
-import { authorizeDemo, startDemo, demoBytes, demoSelection, demoResponse, demoJson, demoFailure } from '@/lib/server/clinician-demo';
+import { authorizeDemo, startDemo, demoBytes, demoResponse, demoJson, demoFailure } from '@/lib/server/clinician-demo';
 import { EnterpriseError } from '@/lib/enterprise/validation';
 import { parseClinicianWorkspace } from '@/lib/enterprise/clinician-workspace';
 import { generateDocumentation } from '@/lib/server/documentation/generateDocumentation';
 import { updateDocumentation } from '@/lib/server/documentation/updateDocumentation';
 import { transcribeDocumentation } from '@/lib/server/documentation/transcribeDocumentation';
+import { templateService } from '@/lib/server/reusable-templates';
+import { resolveDocumentationTemplate } from '@/lib/server/documentation/resolveTemplate';
 export const runtime='nodejs';
 export const maxDuration=60;
 type Context={params:Promise<{operation:string}>};
@@ -11,7 +13,7 @@ export async function POST(request:Request,context:Context) {
   try {
     const {operation}=await context.params;
     if(operation==='session')return await startDemo(request);
-    if(!['chat','update','transcribe'].includes(operation))return demoJson({error:'Not found.'},404);
+    if(!['chat','update','transcribe','templates'].includes(operation))return demoJson({error:'Not found.'},404);
     await authorizeDemo(request,operation);
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(50000)]);
     if(operation==='transcribe'){
@@ -29,7 +31,11 @@ export async function POST(request:Request,context:Context) {
     let body:Record<string,unknown>;
     try{body=JSON.parse((await demoBytes(request,64000)).toString('utf8'));}catch(error){if(error instanceof EnterpriseError)throw error;throw new EnterpriseError('Invalid request.',400);}
     if(!body||typeof body!=='object'||Array.isArray(body))throw new EnterpriseError('Invalid request.',400);
-    demoSelection(body);
+    if(operation==='templates'){
+      const service=await templateService(request,'demo');
+      return demoJson(body.action==='list'?await service.list():body.action==='initialize'?await service.initialize(body.id):await service.create(body));
+    }
+    const template=await resolveDocumentationTemplate(request,'demo',body.modeId,body.templateId);
     let payload:Record<string,unknown>;
     if(operation==='chat'){
       try {
@@ -51,6 +57,6 @@ export async function POST(request:Request,context:Context) {
     const clean=new Request(request.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
     // Suppress SDK exception logging for this public boundary; never log submitted text.
     const limits={maxOutputTokens:8192,maxRetries:0 as const,abortSignal:signal,onError:()=>{}};
-    return demoResponse(await (operation==='chat'?generateDocumentation(clean,limits):updateDocumentation(clean,limits)));
+    return demoResponse(await (operation==='chat'?generateDocumentation(clean,limits,{template}):updateDocumentation(clean,limits,template)));
   }catch(error){return demoFailure(error);}
 }

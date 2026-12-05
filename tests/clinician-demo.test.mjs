@@ -15,6 +15,10 @@ test('public demo sessions, distributed quotas, input bounds, provider routing a
     const r=new Request(input,init),url=new URL(r.url);
     calls.push(url.pathname);
     if(url.pathname.startsWith('/rest/v1/')){
+      if(url.pathname==='/rest/v1/personal_template_definitions'){
+        if(r.method==='DELETE'){assert.equal(url.searchParams.get('demo_key'),'not.is.null');assert.match(url.searchParams.get('expires_at'),/^lt\./);return Response.json([]);}
+        assert.equal(r.method,'GET');assert.match(url.searchParams.get('demo_key'),/^eq\.[A-Za-z0-9_-]{43}$/);assert.match(url.searchParams.get('expires_at'),/^gt\./);return Response.json([]);
+      }
       assert.equal(url.pathname,'/rest/v1/rpc/enterprise_rate_limit','Demo must never read sessions, patient data, notes, or analytics tables');
       const body=await r.json();assert.match(body.p_bucket,/^[A-Za-z0-9_-]{43}$/);
       limits.add(body.p_limit);
@@ -39,7 +43,7 @@ test('public demo sessions, distributed quotas, input bounds, provider routing a
   assert.equal((await request('chat',{},'__Host-shiftnote-smart-session=synthetic; shiftnote-enterprise-auth=synthetic')).status,401);
   const session=await request('session',{});assert.equal(session.status,200,JSON.stringify({body:await session.clone().json(),calls}));
   const cookie=session.headers.get('set-cookie').split(';')[0];assert.match(session.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);
-  const before=calls.length;assert.equal((await request('session',{},cookie)).status,200);assert.equal(calls.length,before,'Reload must reuse existing session');
+  const before=counts.size;assert.equal((await request('session',{},cookie)).status,200);assert.equal(counts.size,before,'Reload reuses the session and reads only its generic template library');
   assert.equal((await request('chat',{},cookie+'tampered')).status,401);
   assert.equal((await request('chat',{},cookie,{'x-vercel-forwarded-for':'192.0.2.2'})).status,401);
   assert.equal((await request('chat',{},cookie,{'sec-fetch-site':'cross-site'})).status,403);

@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       assistantCount(todayStart, tomorrowStart),
       assistantCount(yesterdayStart, todayStart),
       assistantCount(recentStart, tomorrowStart),
-      admin.from("favorites").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+      admin.from("messages").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("role", "assistant"),
     ]);
     const error = today.error || yesterday.error || recent.error || favorites.error;
     if (error) throw error;

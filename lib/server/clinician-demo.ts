@@ -26,6 +26,11 @@ export function demoOrigin(request:Request) {
   if(site&&site!=='same-origin')throw new EnterpriseError('Invalid demo request.',403);
 }
 type Session={id:string;ip:string;expires:number};
+export function demoTemplateScope(request:Request){
+  demoOrigin(request);const session=readSession(request);
+  if(!session)throw new EnterpriseError('Demo session ended. Reload the demo to continue.',401);
+  return {demoKey:digest('templates:'+session.id),expiresAt:new Date(session.expires).toISOString()};
+}
 function readSession(request:Request):Session|null {
   const values=(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(cookieName+'='));
   if(values.length!==1)return null;
@@ -44,7 +49,7 @@ async function quota(bucket:string,max:number,seconds:number) {
 }
 export async function startDemo(request:Request) {
   demoOrigin(request);
-  const existing=readSession(request);if(existing)return demoJson({expiresAt:new Date(existing.expires).toISOString()});
+  const existing=readSession(request);if(existing){const {templateService}=await import('./reusable-templates');return demoJson({expiresAt:new Date(existing.expires).toISOString(),customTemplates:await(await templateService(request,'demo')).list()});}
   const ip=visitor(request);
   // Fresh session-start allowance for this policy rollout only. AI request,
   // burst, daily and global counters keep their existing keys and usage.

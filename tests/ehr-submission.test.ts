@@ -100,3 +100,17 @@ test('post-send edits preserve receipt and prohibit automatic resubmission; inte
   const duplicate=duplicateEnterpriseNote(updated);assert.notEqual(duplicate.id,note.id);assert.equal(duplicate.ehrReceipt,undefined);
   assert.equal(reconcileEnterpriseReceipt({...note,ehrReceipt:receipt}).ehrReceipt,undefined);
 });
+test('ephemeral reviewed body can be submitted without persistent documents; journal contains no clinical text',async()=>{
+  const f=fixture(),document=structuredClone(f.document),approval=await f.service.prepare(document);
+  f.state.documents.splice(0);
+  const receipt=await f.service.submit(approval.ticket,true,document);
+  assert.equal(receipt.state,'sent');assert.equal(f.calls,1);assert.equal(f.state.documents.length,0);
+  assert.doesNotMatch(JSON.stringify(f.state.journal),/Fictional patient|17:00|text/);
+  assert.deepEqual(await f.service.submit(approval.ticket,true,document),receipt);assert.equal(f.calls,1);
+});
+test('ephemeral document cannot substitute another body, version, mode or template after approval',async()=>{
+  for(const change of [{text:'Different fictional note.'},{version:2},{mode:'physician'},{template:'another'}]){
+    const f=fixture(),document=structuredClone(f.document),approval=await f.service.prepare(document);f.state.documents.splice(0);
+    await assert.rejects(f.service.submit(approval.ticket,true,{...document,...change}),/Documentation changed/);assert.equal(f.calls,0);
+  }
+});

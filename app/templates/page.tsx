@@ -43,7 +43,7 @@ export default function TemplatesPage() {
         <section className="mt-10">
           <h2 className="text-xl font-semibold">My Templates</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {product.customTemplates.filter((item) => item.modeId === product.mode.id).map((item) => <Card key={item.id}><CardContent><h3 className="font-semibold">{item.name}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[var(--muted-foreground)]">{item.description}</p><Button className="mt-4" onClick={() => { product.setTemplate(CUSTOM_TEMPLATE_ID); router.push("/copilot"); }} size="sm">Use custom template</Button></CardContent></Card>)}
+            {product.customTemplates.filter((item) => item.modeId === product.mode.id).map((item) => <Card key={item.id}><CardContent><h3 className="font-semibold">{item.name}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[var(--muted-foreground)]">{item.description}</p><Button className="mt-4" onClick={() => { product.setTemplate(item.id); router.push("/copilot"); }} size="sm">Use custom template</Button></CardContent></Card>)}
           </div>
         </section>
       )}

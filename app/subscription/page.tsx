@@ -12,7 +12,7 @@ import { trackEvent } from "@/lib/analytics";
 import { trackTikTok } from "@/lib/tiktok";
 import { trackMeta } from "@/lib/meta";
 
-const benefits = ["Save up to 1 hour of documentation every shift with AI.", "Access every professional mode", "Unlimited clinical documentation templates", "Edit, regenerate, save, favorite, and organize your documentation"] as const;
+const benefits = ["Save up to 1 hour of documentation every shift with AI.", "Access every professional mode", "Unlimited clinical documentation templates", "Edit, regenerate, save, and organize your documentation"] as const;
 const voiceBenefit = { title: "🎤 Tap to Speak. No Need to Type.", description: "Simply tap the microphone, describe the patient's condition, and ShiftNote generates professional documentation in seconds." } as const;
 const plans = [
   { id: "monthly", name: "Monthly", price: "$19.99", detail: "per month", button: "Choose Monthly" },

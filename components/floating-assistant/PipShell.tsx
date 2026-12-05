@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, Clock3, Copy, CopyPlus, FileStack, Heart, Menu, MessageSquareText, Settings, Sparkles, Stethoscope, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Clock3, Copy, CopyPlus, FileStack, Menu, MessageSquareText, Settings, Sparkles, Stethoscope, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useProduct } from "@/components/product/ProductProvider";
 import { ProductIcon } from "@/components/product/Icon";
@@ -9,13 +9,12 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { HistoryWorkspace } from "@/components/product/HistoryWorkspace";
 
-type View = "copilot" | "modes" | "templates" | "favorites" | "history" | "settings";
+type View = "copilot" | "modes" | "templates" | "history" | "settings";
 
 const nav = [
   ["copilot", "AI Copilot", MessageSquareText],
   ["modes", "Modes", Stethoscope],
   ["templates", "Templates", FileStack],
-  ["favorites", "Favorites", Heart],
   ["history", "History", Clock3],
   ["settings", "Settings", Settings],
 ] as const;
@@ -24,7 +23,7 @@ export function PipShell({ children, enterprise }: { children: React.ReactNode; 
   const product = useProduct();
   const [view, setView] = useState<View>("copilot");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const visibleNav = enterprise ? nav.filter(([id]) => id !== 'favorites' && id !== 'settings') : nav;
+  const visibleNav = enterprise ? nav.filter(([id]) => id !== 'history' && id !== 'settings') : nav;
 
   function selectTemplate(id: string) {
     product.setTemplate(id);
@@ -54,23 +53,13 @@ export function PipShell({ children, enterprise }: { children: React.ReactNode; 
         {view === "templates" && <MiniList title={`${product.mode.name} Templates`}>
           <button className={cn("flex w-full items-center gap-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--card)] p-3 text-left text-xs", product.template.id === CUSTOM_TEMPLATE_ID && "border-[var(--primary)] bg-[var(--primary-soft)]")} onClick={() => selectTemplate(CUSTOM_TEMPLATE_ID)}><ProductIcon className="size-4 text-[var(--primary)]" name="FilePlus2" /><span className="font-medium">★ Custom Template (Recommended)</span></button>
           {getTemplatesForMode(product.mode.id).map((template) => <button className={cn("flex w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-left text-xs", product.template.id === template.id && "border-[var(--primary)] bg-[var(--primary-soft)]")} key={template.id} onClick={() => selectTemplate(template.id)}><ProductIcon className="size-4 text-[var(--primary)]" name={template.icon} /><span className="font-medium">{template.name}</span></button>)}
+          {product.customTemplates.filter(t=>t.modeId===product.mode.id).map(template=><button className="flex w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-left text-xs" key={template.id} onClick={()=>selectTemplate(template.id)}><ProductIcon className="size-4 text-[var(--primary)]" name="FileText" /><span className="font-medium">{template.name}</span></button>)}
         </MiniList>}
-        {view === "favorites" && <PipFavorites />}
-        {view === "history" && <PipHistory onSendToEhr={enterprise?.sendToEhr} />}
+        {!enterprise&&view === "history" && <PipHistory />}
         {view === "settings" && <PipSettings />}
       </div>
     </div>
   );
-}
-
-function PipFavorites() {
-  const product = useProduct();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const favorite = product.favorites.find((item) => item.id === openId);
-  if (favorite) {
-    return <MiniList title=""><button className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--primary)]" onClick={() => setOpenId(null)}><ArrowLeft className="size-3.5" /> Favorites</button><input className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm font-semibold outline-none focus:border-[var(--primary)]" onChange={(event) => product.updateFavorite(favorite.id, { favoriteName: event.target.value })} value={favorite.favoriteName || favorite.title} /><textarea className="mt-2 min-h-72 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs leading-5 outline-none focus:border-[var(--primary)]" onChange={(event) => product.updateFavorite(favorite.id, { preview: event.target.value })} value={favorite.preview} /><p className="mt-2 text-[10px] text-[var(--muted-foreground)]">Changes auto-save locally.</p><div className="mt-3 flex gap-2"><Button onClick={() => product.duplicateFavorite(favorite.id)} size="sm" variant="outline"><CopyPlus className="size-3.5" />Duplicate</Button><Button onClick={() => { product.deleteFavorite(favorite.id); setOpenId(null); }} size="sm" variant="destructive"><Trash2 className="size-3.5" />Delete</Button></div></MiniList>;
-  }
-  return <MiniList title="Favorites">{product.favorites.length ? product.favorites.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.favoriteName || item.title}</p><p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Duplicate favorite" onClick={() => product.duplicateFavorite(item.id)} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete favorite" onClick={() => product.deleteFavorite(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No favorites yet." />}</MiniList>;
 }
 
 function PipHistory({ onSendToEhr }: { onSendToEhr?: (text: string,noteId?:string) => void }) {
@@ -78,7 +67,7 @@ function PipHistory({ onSendToEhr }: { onSendToEhr?: (text: string,noteId?:strin
   const [openId, setOpenId] = useState<string | null>(null);
   const note = product.history.find((item) => item.id === openId);
   if (note) return <MiniList title=""><button className="mb-2 inline-flex items-center gap-1 text-xs text-[var(--primary)]" onClick={() => setOpenId(null)}><ArrowLeft className="size-3.5" /> History</button><HistoryWorkspace compact noteId={note.id} onDeleted={() => setOpenId(null)} onSendToEhr={onSendToEhr} /></MiniList>;
-  return <MiniList title="History">{product.history.length ? product.history.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.title}</p><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Copy history" onClick={() => navigator.clipboard.writeText(item.preview)} size="icon" variant="ghost"><Copy className="size-3.5" /></Button><Button aria-label="Duplicate history" onClick={() => product.duplicateHistory ? product.duplicateHistory(item.id) : product.saveToHistory({ ...item, id: crypto.randomUUID(), title: `${item.title} copy`, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete history" onClick={() => product.deleteHistory(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No saved history yet." />}</MiniList>;
+  return <MiniList title="History">{product.history.length ? product.history.map((item) => <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3" key={item.id}><p className="text-xs font-medium">{item.title}</p><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.preview}</p><div className="mt-2 flex gap-1"><Button onClick={() => setOpenId(item.id)} size="sm" variant="outline">Open / Edit</Button><Button aria-label="Copy history" onClick={() => navigator.clipboard.writeText(item.preview)} size="icon" variant="ghost"><Copy className="size-3.5" /></Button><Button aria-label="Duplicate history" onClick={() => product.duplicateHistory ? product.duplicateHistory(item.id) : product.saveToHistory({ ...item, id: crypto.randomUUID(), conversationId:undefined,messageId:undefined,title: `${item.title} copy`, createdAt: new Date().toISOString(), lastUpdated: new Date().toISOString() })} size="icon" variant="ghost"><CopyPlus className="size-3.5" /></Button><Button aria-label="Delete history" onClick={() => product.deleteHistory(item.id)} size="icon" variant="ghost"><Trash2 className="size-3.5" /></Button></div></div>) : <Empty text="No saved history yet." />}</MiniList>;
 }
 
 function PipSettings() {

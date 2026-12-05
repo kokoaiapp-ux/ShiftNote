@@ -57,13 +57,13 @@ export function createSubmissionService(deps:{context:()=>Promise<VerifiedEhrCon
       const {text: _text,...metadata}=document; void _text;
       return {destination:verifiedDestination,ticket:seal({id,binding:binding(c),documentHash:documentHash(document),document:metadata,expires:now()+120000} satisfies Ticket,deps.key,`ehr-approval:${c.sessionId}`)};
     },
-    async submit(ticket:string,approved:boolean):Promise<EhrReceipt>{
+    async submit(ticket:string,approved:boolean,reviewedDocument?:ReviewedDocument):Promise<EhrReceipt>{
       const c=await authorize();
       if(approved!==true||typeof ticket!=='string'||ticket.length>8000)throw new EnterpriseError('Explicit review approval is required.',400);
       let t:Ticket;
       try{t=unseal<Ticket>(ticket,deps.key,`ehr-approval:${c.sessionId}`);}catch{throw new EnterpriseError('Invalid review approval. Review the documentation again.',403);}
       if(t.binding!==binding(c)||t.expires<=now())throw new EnterpriseError('Review approval expired or chart context changed. Review the documentation again.',409);
-      const snapshot=await deps.store.read(),document=snapshot.documents.find(d=>d.id===t.document.id);
+      const snapshot=await deps.store.read(),document=reviewedDocument||snapshot.documents.find(d=>d.id===t.document.id);
       if(!document||documentHash(document)!==t.documentHash)throw new EnterpriseError('Documentation changed. Review the latest version before sending.',409);
       const prior=Object.hasOwn(snapshot.journal,document.id)?snapshot.journal[document.id]:undefined;
       if(prior){

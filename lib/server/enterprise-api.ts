@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { WorkflowDatabase } from '@/types/workflows';
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { body, checked, enterpriseService, failure, json, limit, portalClient, requirePortal, type Portal } from './enterprise-auth';
@@ -42,9 +44,10 @@ export async function portalGet(request:Request,portal:Portal,action:string) {
       ]); return json({role,organizations:checked(organizations),leads:checked(leads),contracts:checked(contracts),integrations:checked(integrations),tickets:checked(tickets),audit:checked(audit),activations:checked(activations)});
     }
     const org=organizationId!;
+    const usage=await(client as unknown as SupabaseClient<WorkflowDatabase>).rpc('enterprise_usage_summary',{p_organization:org});
     const [organization,facilities,departments,admins,integrations,contracts,tickets,audit]=await Promise.all([
       client.from('organizations').select('*').eq('id',org).single(),client.from('facilities').select('*').eq('organization_id',org).order('name'),client.from('departments').select('*').eq('organization_id',org).order('name'),client.from('enterprise_admins').select('*').eq('organization_id',org),client.from('enterprise_integrations').select('*').eq('organization_id',org),client.from('enterprise_contracts').select('*').eq('organization_id',org).order('created_at',{ascending:false}),client.from('enterprise_support_tickets').select('*').eq('organization_id',org).order('created_at',{ascending:false}).limit(200),client.from('enterprise_audit_logs').select('*').eq('organization_id',org).order('created_at',{ascending:false}).limit(200)
-    ]);return json({organization:checked(organization),facilities:checked(facilities),departments:checked(departments),admins:checked(admins),integrations:checked(integrations),contracts:checked(contracts),tickets:checked(tickets),audit:checked(audit)});
+    ]);return json({usage:checked(usage),organization:checked(organization),facilities:checked(facilities),departments:checked(departments),admins:checked(admins),integrations:checked(integrations),contracts:checked(contracts),tickets:checked(tickets),audit:checked(audit)});
   } catch(error){return failure(error);}
 }
 export async function portalPost(request:Request,portal:Portal,action:string) {

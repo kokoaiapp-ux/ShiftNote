@@ -1,7 +1,7 @@
 import 'server-only';
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
 import { openai } from "@ai-sdk/openai";
-import { CUSTOM_TEMPLATE_ID, getMode, getTemplate } from "@/lib/product-data";
+import { CUSTOM_TEMPLATE_ID, getMode, getTemplate, type ClinicalTemplate } from "@/lib/product-data";
 
 
 const baseSystem = `You are ShiftNote, an experienced clinical documentation copilot. You feel conversational and concise, but your scope is strictly healthcare documentation.
@@ -27,7 +27,7 @@ Remind the user that they remain responsible for reviewing and attesting the fin
 Assume all examples should be de-identified.
 Sparse input should still produce the best safe draft possible, with omissions identified rather than invented.`;
 
-export async function generateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}) {
+export async function generateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}, context?:{template?:ClinicalTemplate;onCompleted?:()=>Promise<void>}) {
   if (!process.env.OPENAI_API_KEY) {
     return Response.json(
       { error: "AI is not configured. Add OPENAI_API_KEY to .env.local and restart the server." },
@@ -47,7 +47,7 @@ export async function generateDocumentation(request: Request, limits?: {maxOutpu
     templateId = CUSTOM_TEMPLATE_ID,
   }: { messages: UIMessage[]; modeId?: string; templateId?: string } = await request.json();
   const mode = getMode(modeId);
-  const template = getTemplate(templateId);
+  const template = context?.template||getTemplate(templateId);
   const templateBehavior = template.id === CUSTOM_TEMPLATE_ID
     ? `CUSTOM TEMPLATE BEHAVIOR:
 Respond naturally like a specialized clinical documentation assistant. Infer the most appropriate documentation structure from the user's facts and professional mode. If enough information exists, generate it immediately. If a critical detail is needed, ask only the minimum concise follow up. After generating the documentation, invite the user to add only a few useful details.`
@@ -71,6 +71,7 @@ ${templateBehavior}`;
     system,
     messages: await convertToModelMessages(messages),
     temperature: 0.2,
+    ...(context?.onCompleted?{onFinish:async({text,finishReason})=>{if(!text.trim()||!['stop','length'].includes(finishReason))return;try{await context.onCompleted?.();}catch{/* No clinical content or vendor exception logging. */}}}:{}),
   });
 
   return result.toUIMessageStreamResponse();

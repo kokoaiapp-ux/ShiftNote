@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { safeAuthNext } from "@/lib/auth-redirect";
 
 function safeNext(value: string | null) {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+  return safeAuthNext(value);
 }
 
 export async function GET(request: Request) {
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
   }
-  const login = new URL("/login", url.origin);
-  login.searchParams.set("error", "Authentication could not be completed. Please try again.");
+  const login = new URL(next === "/update-password" ? "/forgot-password" : "/login", url.origin);
+  login.searchParams.set("error", next === "/update-password" ? "recovery_expired" : "Authentication could not be completed. Please try again.");
   return NextResponse.redirect(login);
 }

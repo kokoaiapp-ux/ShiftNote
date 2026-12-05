@@ -1,10 +1,10 @@
 import 'server-only';
 import { streamText } from "ai";
 import { openai } from "@ai-sdk/openai";
-import { getMode, getTemplate } from "@/lib/product-data";
+import { getMode, getTemplate, type ClinicalTemplate } from "@/lib/product-data";
 
 
-export async function updateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}) {
+export async function updateDocumentation(request: Request, limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}, resolvedTemplate?:ClinicalTemplate) {
   if (!process.env.OPENAI_API_KEY || !process.env.OPENAI_MODEL) {
     return Response.json(
       { error: "AI is not configured. Add OPENAI_API_KEY and OPENAI_MODEL to .env.local." },
@@ -32,7 +32,7 @@ export async function updateDocumentation(request: Request, limits?: {maxOutputT
   }
 
   const mode = getMode(modeId);
-  const template = getTemplate(templateId);
+  const template = resolvedTemplate||getTemplate(templateId);
   const result = streamText({
     ...limits,
     model: openai(process.env.OPENAI_MODEL),

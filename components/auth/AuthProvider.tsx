@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { markOnboardingComplete } from "@/lib/first-time-flow";
 import { browserAppUrl } from "@/lib/app-url";
+import { safeAuthNext } from "@/lib/auth-redirect";
 import { modes } from "@/lib/product-data";
 import { getSupabase, requireSupabase, supabaseConfigured } from "@/lib/supabase";
 import type { Json, Tables } from "@/types/database";
@@ -19,7 +20,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const emptyAccount: AccountData = { profile: null, onboarding: null, preferences: null };
 
 function adapt(user: User | null): AuthUser | null { if (!user) return null; return Object.assign(user, { uid: user.id, displayName: String(user.user_metadata?.display_name || user.user_metadata?.full_name || "") || null }); }
-function safeNext(value = "/dashboard") { return value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard"; }
+const safeNext = safeAuthNext;
 export function friendlyAuthError(error: unknown) { const message = error instanceof Error ? error.message : "Authentication could not be completed."; if (/invalid login credentials/i.test(message)) return "The email or password is incorrect."; if (/already registered|already exists/i.test(message)) return "An account already uses this email."; if (/password/i.test(message) && /weak|characters/i.test(message)) return "Use a password with at least 8 characters."; return "Authentication could not be completed. Please try again."; }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {

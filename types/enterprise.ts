@@ -13,5 +13,5 @@ export type Ticket = Entity & { organization_id: string; created_by: string|null
 export type Audit = Entity & { organization_id: string|null; actor_id: string|null; action: string; entity_table: string; entity_id: string|null };
 export type Activation = Entity & { organization_id: string; email: string; token_hash: string; expires_at: string; used_at: string|null; used_by: string|null; revoked_at: string|null; email_status: string };
 export type EnterpriseDatabase = Database;
-export type Workspace = { organization: Organization; facilities: Facility[]; departments: Department[]; admins: EnterpriseAdmin[]; integrations: Integration[]; contracts: Contract[]; tickets: Ticket[]; audit: Audit[] };
+export type Workspace = { organization: Organization; facilities: Facility[]; departments: Department[]; admins: EnterpriseAdmin[]; integrations: Integration[]; contracts: Contract[]; tickets: Ticket[]; audit: Audit[];usage?:import('./workflows').UsageSummary };
 export type InternalWorkspace = { role: InternalRole; organizations: Organization[]; leads: Lead[]; contracts: Contract[]; integrations: Integration[]; tickets: Ticket[]; audit: Audit[]; activations: Omit<Activation,'token_hash'>[] };

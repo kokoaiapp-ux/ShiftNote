@@ -30,7 +30,7 @@ test('Professional AI algorithms, prompts, models and authorization wrappers rem
     const baseline=execFileSync('git',['show',`c14523c744bfbc7411df0b3b566b51af6799783b:${path}`],{encoding:'utf8'}).replace(/\r\n/g,'\n');
     const auth=baseline.split('\n').find(line=>line.startsWith('  try { await requireProAccess'))!;
     const expected=baseline.replace('import { requireProAccess } from "@/lib/server/subscription-access";','').replace(/export const runtime = "edge";/,'').replace(/export const maxDuration = \d+;/,'').replace(auth,'').replace('export async function POST(request: Request)',`export async function ${name}(request: Request)`);
-    const actual=readFileSync(`lib/server/documentation/${name}.ts`,'utf8').replace("import 'server-only';",'').replace(', limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}','').replace('    ...limits,','');
+    const actual=readFileSync(`lib/server/documentation/${name}.ts`,'utf8').replace("import 'server-only';",'').replace(', limits?: {maxOutputTokens:number;maxRetries:0;abortSignal:AbortSignal;onError:()=>void}','').replace(', context?:{template?:ClinicalTemplate;onCompleted?:()=>Promise<void>}','').replace(', resolvedTemplate?:ClinicalTemplate','').replace(', type ClinicalTemplate','').replace('context?.template||getTemplate(templateId)','getTemplate(templateId)').replace('resolvedTemplate||getTemplate(templateId)','getTemplate(templateId)').replace(/^    \.\.\.\(context\?\.onCompleted.*\n/m,'').replace('    ...limits,','');
     const normalize=(s:string)=>s.replace(/\r\n/g,'\n').replace(/^\s*\n/gm,'').trim();
     assert.equal(normalize(actual),normalize(expected),name);
     assert.ok(readFileSync(path,'utf8').includes(auth),path);

@@ -50,7 +50,8 @@ test("template switcher is mode-scoped and preserves the active conversation", a
     "utf8",
   );
 
-  assert.match(chat, /getTemplatesForMode\(product\.mode\.id\)\.map/);
+  assert.match(chat, /getTemplatesForMode\(product\.mode\.id\)/);
+  assert.match(chat, /product\.customTemplates\.filter\(template=>template\.modeId===product\.mode\.id\)/);
   assert.match(chat, /selectTemplate\(CUSTOM_TEMPLATE_ID\)/);
   assert.match(chat, /product\.setTemplate\(templateId\)/);
   assert.doesNotMatch(chat, /product\.clearChat/);
@@ -96,7 +97,7 @@ test("professional modes and generic UI use clinical documentation terminology",
   assert.match(updateRoute, /complete updated documentation/);
   assert.match(chat, /Documentation actions/);
   assert.match(dashboard, /Start documentation/);
-  assert.match(favorites, /generated documentation/);
+  assert.match(favorites, /redirect\("\/history"\)/);
   assert.match(history, /No saved documentation yet/);
 });
 
@@ -233,10 +234,10 @@ test("summarize, Nurse reports, Custom Documentation wording, and signup routing
   for (const template of ["Admission Report", "Discharge Report"]) assert.match(data, new RegExp(template));
   for (const scenario of ["New admission", "Hospital admission", "Facility admission", "Initial assessment", "Admission after transfer", "Routine discharge", "Hospital transfer", "Home discharge", "Hospice discharge", "Discharge summary"]) assert.match(data, new RegExp(scenario));
   assert.equal((landing.match(/href="\/signup"/g) || []).length, 2);
-  assert.match(signup, /mode === "signup" \? \(params\.get\("returnTo"\) \|\| "\/onboarding"\)/);
+  assert.match(signup, /safeAuthNext\(params\.get\("returnTo"\), mode === "signup" \? "\/onboarding" : "\/dashboard"\)/);
   assert.match(onboarding, /router\.push\("\/subscription\?source=onboarding"\)/);
   assert.match(history, /UpdateVoiceRecorder/);
-  assert.match(favorite, /UpdateVoiceRecorder/);
+  assert.match(favorite, /redirect\("\/history\/"\+encodeURIComponent\(id\)\)/);
   assert.match(recorder, /useAudioTranscription/);
   assert.match(recorder, /Recording microphone/);
   assert.match(recorder, /Preview/);
@@ -262,7 +263,7 @@ test("AI generation feedback appears immediately and yields to streamed content"
   assert.match(chat, /status === "streaming" && !messageText\(messages\.at\(-1\)\)/);
   assert.match(chat, /<GenerationIndicator/);
   assert.match(history, /\(isUpdating \|\| isSummarizing\) && <GenerationIndicator/);
-  assert.match(favorite, /isUpdating && <GenerationIndicator/);
+  assert.match(favorite, /redirect\("\/history\/"\+encodeURIComponent\(id\)\)/);
   assert.match(indicator, /Generating documentation\.\.\./);
   assert.match(indicator, /Structuring your clinical note\.\.\./);
   assert.match(indicator, /Reviewing clinical details\.\.\./);
@@ -278,7 +279,9 @@ test("mobile Copilot constrains scrolling to messages and stacks the composer", 
   ]);
   assert.match(shell, /pathname === "\/copilot"/);
   assert.match(shell, /pathname === "\/copilot" \? "hidden" : "flex"/);
-  assert.match(shell, /h-\[100dvh\] overflow-hidden/);
+  assert.match(shell, /h-\[calc\(100dvh-3rem\)\] overflow-hidden/);
+  assert.match(shell, /lg:h-\[100dvh\]/);
+  assert.match(shell, /pathname === "\/copilot" && <header className="flex h-12/);
   assert.match(page, /h-full min-h-0 overflow-hidden/);
   assert.match(chat, /ShiftNote AI Clinical Copilot/);
   assert.match(chat, /Current Template:/);
@@ -328,7 +331,7 @@ test("PIP opens at the wider default size", async () => {
   assert.match(floating, /hidden items-center[^"]*lg:flex/);
 });
 
-test("history, favorites, auto-save, manual save, and AI update paths remain wired", async () => {
+test("intentional History saves and updates remain wired and legacy Favorites links redirect", async () => {
   const [provider, workspace, favoriteEditor] = await Promise.all([
     readFile(new URL("../components/product/ProductProvider.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/product/HistoryWorkspace.tsx", import.meta.url), "utf8"),
@@ -336,15 +339,14 @@ test("history, favorites, auto-save, manual save, and AI update paths remain wir
   ]);
 
   assert.match(provider, /persistNote\(requireSupabase\(\)/);
-  assert.match(provider, /addFavoriteRecord\(requireSupabase\(\)/);
+  assert.doesNotMatch(provider, /addFavoriteRecord/);
   assert.match(provider, /updateStoredNote\(requireSupabase\(\)/);
   assert.match(provider, /updateHistoryWithAI/);
-  assert.match(provider, /updateFavoriteWithAI/);
   assert.match(workspace, /"auto-save"/);
   assert.match(workspace, /"manual"/);
   assert.match(workspace, /product\.updateHistoryWithAI/);
-  assert.match(favoriteEditor, /product\.updateFavorite/);
-  assert.match(favoriteEditor, /product\.updateFavoriteWithAI/);
+  assert.match(favoriteEditor, /redirect\("\/history\/"\+encodeURIComponent\(id\)\)/);
+  assert.match(workspace, /product\.updateHistoryNote/);
 });
 
 test("status messages use shared theme-aware accessible styles", async () => {
@@ -366,7 +368,7 @@ test("status messages use shared theme-aware accessible styles", async () => {
   assert.match(chat, /StatusMessage[\s\S]*variant="error"/);
   assert.match(chat, /StatusMessage[\s\S]*variant="warning"/);
   assert.match(history, /StatusMessage[\s\S]*variant="error"/);
-  assert.match(favorite, /StatusMessage[\s\S]*variant="error"/);
+  assert.match(favorite, /redirect\("\/history\/"\+encodeURIComponent\(id\)\)/);
   assert.doesNotMatch([chat, history, favorite, copilot].join("\n"), /text-red-600|bg-red-50|bg-amber-50/);
 
   const contrastPairs = [
@@ -400,7 +402,7 @@ test("subscription pricing and value messaging stay exact and plan benefits matc
     "Save up to 1 hour of documentation every shift with AI.",
     "Access every professional mode",
     "Unlimited clinical documentation templates",
-    "Edit, regenerate, save, favorite, and organize your documentation",
+    "Edit, regenerate, save, and organize your documentation",
   ]) assert.match(subscription, new RegExp(benefit));
   assert.match(subscription, /benefits\.map/);
   assert.doesNotMatch(subscription, /min-h-\[35rem\]/);
@@ -426,8 +428,7 @@ test("unconfigured authentication supports the temporary preview navigation flow
   assert.match(authCard, /showApple&&<button/);
   assert.match(authCard, /noValidate=\{!auth\.configured\}/);
   assert.match(authCard, /required=\{auth\.configured\}/);
-  assert.match(authCard, /mode === "signup" \? \(params\.get\("returnTo"\) \|\| "\/onboarding"\)/);
-  assert.match(authCard, /params\.get\("returnTo"\) \|\| "\/dashboard"/);
+  assert.match(authCard, /safeAuthNext\(params\.get\("returnTo"\), mode === "signup" \? "\/onboarding" : "\/dashboard"\)/);
   assert.match(authProvider, /shiftnote-onboarding-draft/);
   assert.doesNotMatch(authProvider, /from\("profiles"\)\.update/);
   assert.match(authProvider, /signInWithPassword/);
@@ -532,7 +533,7 @@ test("Pro routes use global server-backed subscription access without per-route 
     readFile(new URL("../app/api/webhooks/stripe/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../supabase/migrations/202608080001_subscription_access_lifecycle.sql", import.meta.url), "utf8"),
   ]);
-  for (const route of ["/copilot", "/modes", "/templates", "/favorites"]) assert.match(shell, new RegExp(route));
+  for (const route of ["/copilot", "/modes", "/templates"]) assert.match(shell, new RegExp(route));
   assert.match(shell, /subscription\.access\.state !== "activeSubscription"/);
   assert.match(shell, /router\.replace\(proPaywallHref\(\)\)/);
   assert.doesNotMatch(shell, /allowedProPath/);
@@ -682,7 +683,8 @@ test("GA4 is production-only and tracks navigation plus successful product actio
   assert.match(auth, /trackEvent\("logout"/);
   assert.match(auth, /trackOnce\(`onboarding:/); assert.match(auth, /discovery_source: data\.discovery_source, user_role:/);
   assert.match(authCard, /trackOnce\(`sign-up:/); assert.match(authCard, /"sign_up"/);
-  for (const event of ["ai_documentation_generated", "documentation_saved", "favorite_added", "favorite_removed"]) assert.match(product, new RegExp(event));
+  for (const event of ["ai_documentation_generated", "documentation_saved"]) assert.match(product, new RegExp(event));
+  assert.doesNotMatch(product,/trackEvent\("favorite_added"|trackEvent\("favorite_removed"/);
   assert.match(subscription, /view_subscription_paywall/); assert.match(subscription, /begin_checkout/);
   assert.match(discount, /view_subscription_paywall/); assert.match(discount, /begin_checkout/);
   for (const event of ["purchase", "billing_portal_opened"]) assert.match(billing, new RegExp(event));

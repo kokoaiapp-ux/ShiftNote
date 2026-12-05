@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Clock3, FileText, Heart, Sparkles, TimerReset } from "lucide-react";
+import { Clock3, FileText, History, Sparkles, TimerReset } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ProductIcon } from "@/components/product/Icon";
 import { useProduct } from "@/components/product/ProductProvider";
@@ -126,7 +126,7 @@ useEffect(() => {
           {[
             { label: "Documentation generated today", value: String(metrics.generatedToday), icon: FileText, hint: todayHint },
             { label: "Time saved", value: `${metrics.timeSavedMinutes} min`, icon: TimerReset, hint: "Estimated today" },
-            { label: "Favorite documentation", value: String(metrics.favoriteDocumentation), icon: Heart, hint: "Ready to reuse" },
+            { label: "Saved documentation", value: String(metrics.favoriteDocumentation), icon: History, hint: "Ready to reuse" },
             { label: "Recent activity", value: String(metrics.recentActivity), icon: Clock3, hint: "Last 7 days" },
           ].map((stat) => (
             <Card key={stat.label}><CardContent><div className="flex items-start justify-between"><div><p className="text-xs text-[var(--muted-foreground)]">{stat.label}</p><p className="mt-3 text-3xl font-semibold tracking-[-0.04em]">{stat.value}</p><p className="mt-2 text-[11px] text-[var(--muted-foreground)]">{stat.hint}</p></div><stat.icon className="size-5 text-[var(--primary)]" /></div></CardContent></Card>

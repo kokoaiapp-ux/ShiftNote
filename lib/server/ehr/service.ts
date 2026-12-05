@@ -1,16 +1,22 @@
 import 'server-only';
 import { getSmartSession } from '../smart/service';
 import { hash, seal } from '../smart/crypto';
-import { workspaceRecord } from '../clinician-workspace';
-import { parseClinicianWorkspace, emptyClinicianWorkspace } from '@/lib/enterprise/clinician-workspace';
+import { requireClinician, workspaceRecord } from '../clinician-workspace';
 import { EnterpriseError } from '@/lib/enterprise/validation';
 import { ehrMessages } from '@/lib/enterprise/ehr-submission';
 import { createSubmissionService, type ReviewedDocument, type SubmissionJournal, type SubmissionStore } from './submission';
 import { epicWriteAdapter } from './epic';
 import { pointClickCareWriteAdapter } from './pointclickcare';
+import { clinicianUsage } from '../clinician-usage';
 
-const document=(note:{id:string;contentRevision?:number;modeId:string;templateId:string;preview:string}):ReviewedDocument=>({id:note.id,version:note.contentRevision||1,mode:note.modeId,template:note.templateId,text:note.preview});
+export function parseReviewedDocument(value:unknown):ReviewedDocument {
+  if(!value||typeof value!=='object')throw new EnterpriseError('Invalid documentation.',400);
+  const d=value as Partial<ReviewedDocument>;
+  if(typeof d.id!=='string'||!d.id||d.id.length>100||typeof d.text!=='string'||!d.text.trim()||d.text.length>24000||typeof d.mode!=='string'||d.mode.length>80||typeof d.template!=='string'||d.template.length>100||!Number.isSafeInteger(d.version)||d.version!<1)throw new EnterpriseError('Invalid documentation.',400);
+  return {id:d.id,text:d.text,mode:d.mode,template:d.template,version:d.version!};
+}
 export async function ehrService(request:Request){
+  await requireClinician(request,true);
   const session=await getSmartSession(request);
   if(!session)throw new EnterpriseError(ehrMessages.expired,401);
   const initial=await workspaceRecord(request);
@@ -22,8 +28,7 @@ export async function ehrService(request:Request){
   const store:SubmissionStore={
     async read(){
       latest=await workspaceRecord(request);
-      const workspace=latest.payload.workspace?parseClinicianWorkspace(latest.payload.workspace):emptyClinicianWorkspace();
-      return {version:latest.data.updated_at,documents:workspace.history.map(document),journal:(latest.payload.ehrSubmissions||{}) as SubmissionJournal};
+      return {version:latest.data.updated_at,documents:[],journal:(latest.payload.ehrSubmissions||{}) as SubmissionJournal};
     },
     async write(snapshot,journal){
       // Re-read current encrypted payload, never overwrite concurrent History/token updates.
@@ -39,6 +44,7 @@ export async function ehrService(request:Request){
       // Pseudonymous clinician identity; no patient, encounter, document, vendor errors or credential values.
       const result=await initial.db.from('enterprise_audit_logs').insert({organization_id:context.organizationId,action:JSON.stringify({event:`ehr_submission_${action}`,submission_id:submissionId,clinician_key:hash(context.organizationId+':'+context.clinician),...(context.facilityId?{facility_id:context.facilityId}:{}),...(action==='approved'?{usage_event:'documentation_submission_attempted'}:action==='successful'?{usage_event:'documentation_submission_successful'}:action==='failed'?{usage_event:'documentation_submission_failed'}:{})}),entity_table:'smart_sessions',entity_id:initial.data.id});
       if(result.error)throw new EnterpriseError('Unable to record submission audit.',503);
+      if(action==='successful'||action==='failed')try{await(await clinicianUsage(request))(action==='successful'?'ehr_success':'ehr_failure',submissionId);}catch{/* Submission receipts remain authoritative if analytics fail. */}
     },
   };
   const service=createSubmissionService({store,adapter,key:initial.key,enabled:process.env.SMART_EHR_WRITEBACK_ENABLED==='true',context:async()=>{
@@ -48,12 +54,7 @@ export async function ehrService(request:Request){
       sandbox:vendor==='epic-sandbox'&&current.organizationId==='976673f4-d6bc-4399-adc1-35e6e1eea0a3'};
   }});
   return {
-    async prepare(id:unknown,text:unknown){
-      if(typeof id!=='string'||typeof text!=='string'||!text.trim()||text.length>24000)throw new EnterpriseError('Invalid documentation.',400);
-      const snapshot=await store.read(),saved=snapshot.documents.find(note=>note.id===id);
-      if(!saved)throw new EnterpriseError('Save the documentation before reviewing it for submission.',409);
-      return service.prepare({...saved,text,version:saved.version+(saved.text===text?0:1)});
-    },
-    submit:service.submit,
+    prepare:(document:unknown)=>service.prepare(parseReviewedDocument(document)),
+    submit:(ticket:string,approved:boolean,document:unknown)=>service.submit(ticket,approved,parseReviewedDocument(document)),
   };
 }
